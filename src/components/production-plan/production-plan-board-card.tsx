@@ -43,10 +43,12 @@ export function ProductionPlanBoardCard({
   const multiDay =
     Boolean(row.plannedEndDate) &&
     row.plannedEndDate!.slice(0, 10) !== row.plannedDate.slice(0, 10)
+  const boardKey = String(row.boardGroupKey || '').trim()
   const tooltip = [
     `발주 ${orderLabel}`,
     row.customer ? `고객사 ${row.customer}` : '',
     `모델 ${row.productName || '—'}`,
+    boardKey ? `보드 묶음 ${boardKey}` : '',
     `계획 ${planned.toLocaleString('ko-KR')}EA`,
     multiDay
       ? `기간 ${row.plannedDate.slice(5, 10).replace('-', '/')}–${endDate.slice(5).replace('-', '/')}`
@@ -101,6 +103,11 @@ export function ProductionPlanBoardCard({
         </button>
       ) : null}
       <p className="truncate text-xs font-bold tracking-tight">{row.productName || '—'}</p>
+      {boardKey ? (
+        <p className="mt-0.5 truncate font-mono text-[10px] text-sky-700" title={`보드 묶음 ${boardKey}`}>
+          {boardKey}
+        </p>
+      ) : null}
       <div className="mt-1 flex min-w-0 items-center gap-1.5 tabular-nums">
         {sideLabel ? (
           <span

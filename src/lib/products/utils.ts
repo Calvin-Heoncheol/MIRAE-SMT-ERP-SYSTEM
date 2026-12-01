@@ -115,6 +115,7 @@ export function mapProductRecord(row: {
     productionStd: { ...EMPTY_ITEM_PRODUCTION_STD },
     smtQuoteParts: { ...EMPTY_SMT_QUOTE_PARTS },
     baselineQuoteId: '',
+    boardGroupKey: '',
     isActive: row.is_active !== false,
   }
 }
@@ -138,6 +139,7 @@ export function mapItemRowToProduct(row: {
   production_std?: unknown
   smt_quote_parts?: unknown
   baseline_quote_id?: string | null
+  board_group_key?: string | null
   customer_id?: string | null
   customer_name?: string | null
   item_category: number | string
@@ -197,6 +199,8 @@ export function mapItemRowToProduct(row: {
         : { ...EMPTY_SMT_QUOTE_PARTS },
     baselineQuoteId:
       itemCategory === 3 || itemCategory === 4 ? String(row.baseline_quote_id || '').trim() : '',
+    boardGroupKey:
+      itemCategory === 3 || itemCategory === 4 ? String(row.board_group_key || '').trim() : '',
     isActive: row.is_active !== false,
   }
 }
@@ -221,7 +225,14 @@ export function filterProductsForCustomerStrict(products: Product[], customer: s
 }
 
 export function productSearchHaystack(product: Product) {
-  return [product.productCode, product.version, product.productName, product.customer, product.id]
+  return [
+    product.productCode,
+    product.version,
+    product.productName,
+    product.customer,
+    product.boardGroupKey,
+    product.id,
+  ]
     .join(' ')
     .toLowerCase()
 }
@@ -290,7 +301,11 @@ export function findProductByName(products: Product[], name: string, customer: s
   return matches.length === 1 ? matches[0] : null
 }
 
-/** 주문 라인 제품명이 마스터와 일치하는지 확인하고 연결된 제품을 반환 */
+/**
+ * 발주 라인 ↔ 품목 연결.
+ * productId 가 있으면 마스터 제품명과 달라도 연결을 유지한다.
+ * (발주서 제품명은 고객 문서 스냅샷으로 수정 가능)
+ */
 export function resolveOrderLineProduct(
   products: Product[],
   customer: string,
@@ -304,7 +319,6 @@ export function resolveOrderLineProduct(
     const byId = findProductById(products, productId)
     if (!byId) return null
     if (!productMatchesCustomer(byId, customer)) return null
-    if (byId.productName !== productName) return null
     return byId
   }
 

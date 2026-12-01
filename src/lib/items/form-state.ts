@@ -18,6 +18,7 @@ import {
   isSemiFinishedItemCategory,
   deriveItemProcessType,
 } from './types'
+import { normalizeBoardGroupKey } from './board-group'
 import { EMPTY_SMT_QUOTE_PARTS } from './smt-quote-parts'
 import { normalizeItemCategory, normalizeAlternateMpns } from './utils'
 import {
@@ -61,6 +62,8 @@ export type ItemFormState = {
   smdBillingCode: string
   /** 공정별 분리 청구 — 고객 후공정 코드 */
   postBillingCode: string
+  /** 같은 보드 SMD·후공정 품목 묶음 키 */
+  boardGroupKey: string
 }
 
 function money(value: unknown) {
@@ -134,6 +137,7 @@ export function emptyItemForm(): ItemFormState {
     baselineQuoteLabel: '',
     smdBillingCode: '',
     postBillingCode: '',
+    boardGroupKey: '',
   }
 }
 
@@ -174,6 +178,7 @@ export function itemToForm(item: Item): ItemFormState {
     baselineQuoteLabel: '',
     smdBillingCode: item.smdBillingCode || '',
     postBillingCode: item.postBillingCode || '',
+    boardGroupKey: item.boardGroupKey || '',
   }
 }
 
@@ -207,6 +212,9 @@ export function validateItemForm(form: ItemFormState, options?: { isCreate?: boo
       if (smdCode && smdCode === postCode) {
         return '공정별 분리 청구의 SMD 코드와 후공정 코드가 같습니다.'
       }
+    }
+    if (normalizeBoardGroupKey(form.boardGroupKey) && processType === 'smt_post') {
+      return '보드 묶음을 쓸 때는 품목을 SMD용·후공정용으로 나누세요. (공정은 SMD 또는 후공정)'
     }
   }
   return null
@@ -273,6 +281,7 @@ export function formToItemPayload(form: ItemFormState): ItemPayload {
     safetyStock: 0,
     smdBillingCode: splitBilling ? form.smdBillingCode.trim() : '',
     postBillingCode: splitBilling ? form.postBillingCode.trim() : '',
+    boardGroupKey: isProduct ? normalizeBoardGroupKey(form.boardGroupKey) : '',
   }
 }
 

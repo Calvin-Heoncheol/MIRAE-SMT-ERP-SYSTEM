@@ -20,6 +20,8 @@ type PcbDataUploadProps = {
   requireBoth?: boolean
   /** 좌표 검토 적용 시 BOM도 함께 반영하고 별도 BOM 검토 모달 생략 */
   applyBomWithPickPlace?: boolean
+  /** SMT 견적만 적용 (납땜/후공정 자동 반영 안 함) */
+  smtOnly?: boolean
   appliedPickPlace?: AltiumPickPlaceAnalysis | null
   appliedBom?: AltiumBomAnalysis | null
   /** 분석 결과 모달이 열리면 부모 푸터(취소/계속)를 가리기 위해 알림 */
@@ -68,6 +70,7 @@ export function PcbDataUpload({
   disabled = false,
   requireBoth = false,
   applyBomWithPickPlace = false,
+  smtOnly = false,
   appliedPickPlace = null,
   appliedBom = null,
   onReviewOpenChange,
@@ -301,11 +304,15 @@ export function PcbDataUpload({
         smtForms={smtForms}
         dipForms={dipForms}
         productName={productName}
+        smtOnly={smtOnly}
         onClose={() => setPickPlaceReviewOpen(false)}
         onApply={(input) => {
           onApplyPickPlace(input)
           if (applyBomWithPickPlace && parsedBom) {
-            onApplyBom({ analysis: parsedBom, dipForms: input.dipForms })
+            onApplyBom({
+              analysis: parsedBom,
+              dipForms: smtOnly ? undefined : input.dipForms,
+            })
           }
           setPickPlaceReviewOpen(false)
           if (parsedBom && !applyBomWithPickPlace) {
@@ -320,6 +327,7 @@ export function PcbDataUpload({
         pickPlaceAnalysis={pickPlaceForBomReview}
         boardIndex={boardIndex}
         dipForms={dipForms}
+        smtOnly={smtOnly}
         onClose={() => setBomReviewOpen(false)}
         onApply={(input) => {
           onApplyBom(input)

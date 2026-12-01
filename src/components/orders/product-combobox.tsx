@@ -215,9 +215,21 @@ export function ProductCombobox({
               ].join(' ')}
             >
               <span className="block font-semibold">{optionLabel(product)}</span>
-              {product.customer ? (
-                <span className="mt-0.5 block text-xs text-slate-400">{product.customer}</span>
-              ) : null}
+              <span className="mt-0.5 block text-xs text-slate-400">
+                {[
+                  product.customer || '',
+                  product.processType === 'smt'
+                    ? 'SMD'
+                    : product.processType === 'post'
+                      ? '후공정'
+                      : product.processType === 'smt_post'
+                        ? 'SMD+후공정'
+                        : '',
+                  product.boardGroupKey ? `보드:${product.boardGroupKey}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
             </button>
           </li>
         ))}

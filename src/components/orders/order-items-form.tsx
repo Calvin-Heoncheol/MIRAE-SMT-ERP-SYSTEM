@@ -296,8 +296,9 @@ export function OrderItemsForm({
     <div className="space-y-3">
       <h3 className="text-sm font-bold text-slate-900">제품</h3>
       <p className="text-xs text-slate-500">
-        작업번호는 직접 입력합니다. 제품 선택 시 품목 표준단가(SET-UP·SMD·후공정·자재)가 자동으로 들어가며, 단가는
-        직접 수정할 수 있습니다. 수량 변경 시 SET-UP 배분 단가가 다시 계산됩니다.
+        고객 발주와 1:1로 입력하세요. 고객이 SMD·후공정 코드를 나눴으면 행도 두 줄로 넣고, 품목등록의
+        보드 묶음 키·작업번호 접두로 같은 보드임을 맞춥니다. 품목을 고르면 표준단가가 들어가며 단가는
+        수정할 수 있습니다.
       </p>
 
       <div className="max-h-[min(28rem,50dvh)] overflow-auto rounded-lg border border-slate-200">
@@ -361,9 +362,10 @@ export function OrderItemsForm({
                       <input
                         value={item.workNumber || ''}
                         onChange={(event) => patchItem(index, { workNumber: event.target.value })}
-                        placeholder="직접 입력"
+                        placeholder="같은 보드면 접두 맞춤"
                         className={`${inputClassName} font-mono text-xs font-semibold text-slate-700`}
                         aria-label={`${index + 1}행 작업번호`}
+                        title="같은 보드 SMD·후공정 행은 작업번호 접두를 같게 두세요 (예: JOB-01 / JOB-02)"
                       />
                     )}
                   </td>
@@ -386,6 +388,7 @@ export function OrderItemsForm({
                       inputClassName={inputClassName}
                       onValueChange={(productCode) => {
                         const parentKey = item.rowKey
+                        const hadLinkedProduct = Boolean(item.productId.trim())
                         onChange((current) => {
                           let next = current.map((row, itemIndex) =>
                             itemIndex === index
@@ -393,11 +396,11 @@ export function OrderItemsForm({
                                   ...row,
                                   productCode,
                                   productId: '',
-                                  productName: '',
                                   quoteId: '',
-                                  ...(isAdhoc
-                                    ? {}
-                                    : {
+                                  isAdhoc: true,
+                                  // 품목 연결을 끊을 때만 표준단가 초기화 — 수동 입력 단가는 유지
+                                  ...(hadLinkedProduct && !isAdhoc
+                                    ? {
                                         unitPrice: '0',
                                         setupCost: '0',
                                         smdUnitPrice: '0',
@@ -405,11 +408,12 @@ export function OrderItemsForm({
                                         materialUnitPrice: '0',
                                         materialCost: '0',
                                         processType: 'smt_post' as const,
-                                      }),
+                                      }
+                                    : {}),
                                 }
                               : row,
                           )
-                          if (!isAdhoc) next = stripCompanionRows(next, parentKey)
+                          if (!isAdhoc && hadLinkedProduct) next = stripCompanionRows(next, parentKey)
                           return next
                         })
                       }}
@@ -436,33 +440,9 @@ export function OrderItemsForm({
                       ariaLabel={`${index + 1}행 ${isAdhoc ? '추가작업 ' : ''}제품명`}
                       inputClassName={inputClassName}
                       onValueChange={(productName) => {
-                        const parentKey = item.rowKey
-                        onChange((current) => {
-                          let next = current.map((row, itemIndex) =>
-                            itemIndex === index
-                              ? {
-                                  ...row,
-                                  productName,
-                                  productId: '',
-                                  productCode: '',
-                                  quoteId: '',
-                                  ...(isAdhoc
-                                    ? {}
-                                    : {
-                                        unitPrice: '0',
-                                        setupCost: '0',
-                                        smdUnitPrice: '0',
-                                        dipUnitPrice: '0',
-                                        materialUnitPrice: '0',
-                                        materialCost: '0',
-                                        processType: 'smt_post' as const,
-                                      }),
-                                }
-                              : row,
-                          )
-                          if (!isAdhoc) next = stripCompanionRows(next, parentKey)
-                          return next
-                        })
+                        // 제품명만 고칠 때는 품목 연결(productId)을 유지한다.
+                        // (끊으면 저장 후 재진입 시 검증에 걸려 수정·저장이 막힐 수 있음)
+                        patchItem(index, { productName })
                       }}
                       onProductSelect={(product) => selectProduct(index, product)}
                       onVersionResolved={() => focusQuantity(index)}
@@ -580,8 +560,8 @@ export function OrderItemsForm({
         </table>
       </div>
       <p className="text-xs text-slate-500">
-        품목등록에 있는 제품만 저장됩니다. 추가작업·자재 청구 행은 출하 등록(거래명세서)에서
-        입력합니다.
+        품목등록에 없는 제품도 코드·명·수량·단가만으로 저장할 수 있습니다. (미등록은 생산 연동 없음.)
+        추가작업·자재 청구 행은 출하 등록에서 입력합니다.
       </p>
     </div>
   )

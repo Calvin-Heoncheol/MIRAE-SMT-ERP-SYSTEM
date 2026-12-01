@@ -50,6 +50,8 @@ type PickPlaceReviewModalProps = {
   smtForms: SmtBoardForm[]
   dipForms?: DipBoardForm[]
   productName: string
+  /** SMT 견적만 적용 (납땜/DIP 수량은 넣지 않음) */
+  smtOnly?: boolean
   onClose: () => void
   onApply: (input: {
     smtForms: SmtBoardForm[]
@@ -84,9 +86,17 @@ function rowMatchesQuoteField(row: PickPlaceClassifiedRow, key: PickPlaceQuoteFi
   return category ? row.category === category : true
 }
 
+const DIP_QUOTE_FIELD_KEYS = new Set<PickPlaceQuoteFieldKey>([
+  'dipGeneral',
+  'dipConnector',
+  'dipWire',
+  'dipXLarge',
+])
+
 function PickPlaceReviewContent({
   analysis,
   bomAnalysis = null,
+  smtOnly = false,
   showAllRows,
   reasonFilter,
   onReasonFilterChange,
@@ -118,6 +128,7 @@ function PickPlaceReviewContent({
   bulkReviewSuccess: string | null
   digiKeyEligibleCount: number
   bomAnalysis?: AltiumBomAnalysis | null
+  smtOnly?: boolean
 }) {
   const bomCrossRef = useMemo(() => {
     if (!bomAnalysis) return null
@@ -364,9 +375,11 @@ function PickPlaceReviewContent({
       <aside className="flex w-full shrink-0 flex-col gap-2.5 lg:w-44 xl:w-48">
         <div className="space-y-1.5">
           <p className="px-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            견적 반영값
+            견적 반영값{smtOnly ? ' (SMT)' : ''}
           </p>
-          {analysis.quoteFields.map((field) => (
+          {analysis.quoteFields
+            .filter((field) => !(smtOnly && DIP_QUOTE_FIELD_KEYS.has(field.key)))
+            .map((field) => (
             <QuoteFieldCard
               key={field.key}
               label={field.label}
@@ -434,6 +447,7 @@ function PickPlaceReviewModalContent({
   smtForms,
   dipForms = [],
   productName,
+  smtOnly = false,
   onClose,
   onApply,
 }: PickPlaceReviewModalProps & { baseAnalysis: AltiumPickPlaceAnalysis }) {
@@ -453,7 +467,11 @@ function PickPlaceReviewModalContent({
 
   const digiKeyEligibleCount = resolvedLocalAnalysis.classifiedRows.filter(isPickPlaceDigiKeyEligible).length
 
-  const blockingCount = countBlockingPickPlaceReviews(resolvedLocalAnalysis.classifiedRows)
+  const reviewOptions = smtOnly ? { smtOnly: true } : undefined
+  const blockingCount = countBlockingPickPlaceReviews(
+    resolvedLocalAnalysis.classifiedRows,
+    reviewOptions,
+  )
   const duplicateOnlyCount = countDuplicateOnlyPickPlaceReviews(resolvedLocalAnalysis.classifiedRows)
   const canApply =
     blockingCount === 0 && (duplicateOnlyCount === 0 || duplicateAcknowledged)
@@ -570,24 +588,27 @@ function PickPlaceReviewModalContent({
     if (!target) return
     const nextBoard = applyAltiumPickPlaceToSmtBoardForm(target, resolvedLocalAnalysis.summary)
     const nextForms = smtForms.map((board, index) => (index === boardIndex ? nextBoard : board))
-    const dipTarget = dipForms[boardIndex]
     let nextDipForms: DipBoardForm[] | undefined
 
-    if (dipTarget) {
-      nextDipForms = dipForms.map((board, index) => {
-        if (index !== boardIndex) return board
-        let merged = applyAltiumPickPlaceToDipBoardForm(board, resolvedLocalAnalysis.summary)
-        if (bomAnalysis) {
-          const crossRef = crossReferenceBomPickPlace(bomAnalysis, resolvedLocalAnalysis)
-          const bomDip = suggestDipCountsFromBom(bomAnalysis, crossRef)
-          merged = {
-            ...merged,
-            dipGeneral: toNumericField((Number(merged.dipGeneral) || 0) + bomDip.dipGeneral),
-            dipConnector: toNumericField((Number(merged.dipConnector) || 0) + bomDip.dipConnector),
+    // AI 견적 SMT 전용: 납땜/후공정 수량은 자동 반영하지 않음
+    if (!smtOnly) {
+      const dipTarget = dipForms[boardIndex]
+      if (dipTarget) {
+        nextDipForms = dipForms.map((board, index) => {
+          if (index !== boardIndex) return board
+          let merged = applyAltiumPickPlaceToDipBoardForm(board, resolvedLocalAnalysis.summary)
+          if (bomAnalysis) {
+            const crossRef = crossReferenceBomPickPlace(bomAnalysis, resolvedLocalAnalysis)
+            const bomDip = suggestDipCountsFromBom(bomAnalysis, crossRef)
+            merged = {
+              ...merged,
+              dipGeneral: toNumericField((Number(merged.dipGeneral) || 0) + bomDip.dipGeneral),
+              dipConnector: toNumericField((Number(merged.dipConnector) || 0) + bomDip.dipConnector),
+            }
           }
-        }
-        return merged
-      })
+          return merged
+        })
+      }
     }
 
     onApply({
@@ -644,6 +665,7 @@ function PickPlaceReviewModalContent({
       <PickPlaceReviewContent
         analysis={localAnalysis}
         bomAnalysis={bomAnalysis}
+        smtOnly={smtOnly}
         showAllRows={showAllRows}
         reasonFilter={reasonFilter}
         onReasonFilterChange={setReasonFilter}

@@ -6,6 +6,7 @@ import { QuoteNumericInput } from '@/components/quotes/quote-numeric-input'
 import { CustomerCombobox } from '@/components/orders/customer-combobox'
 import { EntityChangeHistoryButton } from '@/components/change-logs/entity-change-history-button'
 import { ChangeReasonModal } from '@/components/change-logs/change-reason-modal'
+import { CHANGE_REASON_PROMPT_ENABLED } from '@/lib/change-logs/flags'
 import { useBusy } from '@/components/ui/busy-provider'
 import { useErpConfirm } from '@/components/ui/erp-confirm'
 import { ErpButton } from '@/components/ui/erp-button'
@@ -358,7 +359,7 @@ function ItemModalContent({
       return
     }
 
-    if (!isCreate && item) {
+    if (CHANGE_REASON_PROMPT_ENABLED && !isCreate && item) {
       const after = formToItemUpdatePayload(form)
       if (
         hasItemUnitPriceChange(
@@ -881,6 +882,17 @@ function ItemModalContent({
         ) : null}
 
         {showProductUnitPriceField ? (
+          <section className="space-y-2 rounded-lg border border-sky-100 bg-sky-50/50 px-3 py-2.5 text-xs text-sky-950">
+            <p className="font-semibold text-sky-900">고객 공정 분리 발주 (권장)</p>
+            <p>
+              고객이 SMD·후공정 코드를 나눠 주면 품목도 <strong>2개</strong>로 등록하세요. 발주·출하·거래명세는
+              고객 문서와 1:1로 맞추고, 아래 <strong>보드 묶음 키</strong>만 같게 두면 생산에서 한 보드로
+              묶입니다. 수량 이중집계를 피하려면 SMD 품목은 SMD 단가만, 후공정 품목은 후공정 단가만 넣으세요.
+            </p>
+          </section>
+        ) : null}
+
+        {showProductUnitPriceField ? (
           <section className="space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">표준단가</p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -915,14 +927,33 @@ function ItemModalContent({
                 />
               </label>
             </div>
-            <p className="text-xs text-slate-500">대당 SMD · 후공정 · 자재비입니다.</p>
+            <p className="text-xs text-slate-500">대당 SMD · 후공정 · 자재비입니다. 공정 분리 품목이면 해당 공정 단가만 넣으세요.</p>
+          </section>
+        ) : null}
+
+        {showProductUnitPriceField ? (
+          <section className="space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">보드 묶음</p>
+            <label className="block text-sm">
+              <span className={ERP_FIELD_LABEL_CLASS}>보드 묶음 키</span>
+              <input
+                value={form.boardGroupKey}
+                onChange={(event) => updateForm('boardGroupKey', event.target.value)}
+                className={ERP_FIELD_INPUT_CLASS}
+                placeholder="예: MINI-MAIN (SMD·후공정 품목에 동일하게)"
+              />
+            </label>
+            <p className="text-xs text-slate-500">
+              같은 고객사의 SMD 품목·후공정 품목에 같은 키를 넣으면 생산계획에서 한 보드로 표시됩니다.
+              발주 작업번호도 가능하면 같은 접두로 맞춰 주세요.
+            </p>
           </section>
         ) : null}
 
         {showProductUnitPriceField && derivedProcessType === 'smt_post' ? (
           <section className="space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              공정별 분리 청구 (선택)
+              공정별 분리 청구 (대안·비권장)
             </p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="block text-sm">
@@ -945,8 +976,8 @@ function ItemModalContent({
               </label>
             </div>
             <p className="text-xs text-slate-500">
-              둘 다 입력하면 견적서·발주서 PDF·거래명세서에서 SMD 줄과 후공정 줄로 나눠 출력합니다. 생산·자재·출하
-              수량은 이 품목 하나로 관리됩니다.
+              품목 하나로 두고 출력만 두 줄로 찢는 방식입니다. 고객이 공정별 코드로 발주하는 경우에는 위의
+              품목 2개 + 보드 묶음이 더 단순합니다.
             </p>
           </section>
         ) : null}

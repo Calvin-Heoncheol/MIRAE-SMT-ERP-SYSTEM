@@ -182,6 +182,11 @@ export type Item = {
   smdBillingCode: string
   /** 공정별 분리 청구 — 후공정 줄 고객 품목코드 */
   postBillingCode: string
+  /**
+   * 보드 묶음 키 — 고객이 SMD/후공정 코드를 나눈 품목을 같은 보드로 묶을 때 사용.
+   * 같은 고객사 안에서 동일 키 = 한 보드 (발주·명세는 코드별 1:1, 생산만 묶음).
+   */
+  boardGroupKey: string
   isActive: boolean
   createdAt: string
   updatedAt: string
@@ -217,6 +222,7 @@ export type ItemPayload = {
   /** 없으면 기존 값 유지 (일괄 단가 수정 등) */
   smdBillingCode?: string
   postBillingCode?: string
+  boardGroupKey?: string
 }
 
 export type UpdateItemPayload = Omit<ItemPayload, 'id'>
@@ -236,6 +242,7 @@ export const ITEM_COLUMN_LABELS = {
   supplier: '공급사',
   pcbSideMode: '면',
   processType: '공정구분',
+  boardGroupKey: '보드 묶음',
   itemCategory: '품목구분',
   isActive: '사용여부',
 } as const

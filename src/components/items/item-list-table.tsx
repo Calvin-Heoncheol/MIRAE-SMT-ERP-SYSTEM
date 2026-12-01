@@ -14,8 +14,9 @@ import {
   isProductItemCategory,
 } from '@/lib/items/types'
 import {
-  displayItemMaterialUnitPrice,
+  displayItemDipUnitPrice,
   displayItemProcessingUnitPrice,
+  displayItemSmdUnitPrice,
   formatItemDisplayCode,
   formatItemPcbSideModeLabel,
   formatItemProductionProcessLabel,
@@ -64,21 +65,23 @@ export function ItemListTable({
   const hideMaterialDetailColumns = showProductColumns
   /** 반제품·조립제품 탭 — 사용여부 왼쪽에 BOM 상태 */
   const showBomColumn = showProductColumns && Boolean(bomRegisteredByItemId)
-  /** 반제품은 가공비로 공정 파악 가능 — 목록에서 생산 공정 컬럼 생략 */
+  /** 반제품은 SMD·후공정 단가로 공정 파악 가능 — 목록에서 생산 공정 컬럼 생략 */
   const showProductionProcessColumn = categoryFilter === 'all' || categoryFilter === 4
   const showPcbSideColumn = categoryFilter === 'all' || categoryFilter === 3
+
+  const showBoardGroupColumn = showProductColumns
 
   const tableMinWidth = showProductColumns
     ? showPcbSideColumn
       ? showBomColumn
-        ? 'min-w-[1208px]'
-        : 'min-w-[1120px]'
+        ? 'min-w-[1396px]'
+        : 'min-w-[1308px]'
       : showBomColumn
-        ? 'min-w-[1108px]'
-        : 'min-w-[1020px]'
+        ? 'min-w-[1296px]'
+        : 'min-w-[1208px]'
     : showProductionProcessColumn
-      ? 'min-w-[1292px]'
-      : 'min-w-[1092px]'
+      ? 'min-w-[1380px]'
+      : 'min-w-[1180px]'
 
   if (!items.length) {
     return (
@@ -101,7 +104,9 @@ export function ItemListTable({
               <>
                 {showProductionProcessColumn ? <col className="w-[108px]" /> : null}
                 {showPcbSideColumn ? <col className="w-[72px]" /> : null}
-                <col className="w-[96px]" />
+                {showBoardGroupColumn ? <col className="w-[100px]" /> : null}
+                <col className="w-[88px]" />
+                <col className="w-[88px]" />
                 <col className="w-[88px]" />
               </>
             ) : null}
@@ -117,7 +122,8 @@ export function ItemListTable({
               <>
                 <col className="w-[108px]" />
                 {showPcbSideColumn ? <col className="w-[72px]" /> : null}
-                <col className="w-[96px]" />
+                <col className="w-[88px]" />
+                <col className="w-[88px]" />
                 <col className="w-[88px]" />
               </>
             ) : null}
@@ -138,8 +144,12 @@ export function ItemListTable({
                     <th className="px-3 py-2.5 text-center">생산 공정</th>
                   ) : null}
                   {showPcbSideColumn ? <th className="px-3 py-2.5 text-center">면</th> : null}
+                  {showBoardGroupColumn ? (
+                    <th className="px-3 py-2.5 text-left">보드 묶음</th>
+                  ) : null}
+                  <th className="px-3 py-2.5 text-right">SMD</th>
+                  <th className="px-3 py-2.5 text-right">후공정</th>
                   <th className="px-3 py-2.5 text-right">가공비</th>
-                  <th className="px-3 py-2.5 text-right">자재비</th>
                 </>
               ) : null}
               {hideMaterialDetailColumns ? null : (
@@ -154,8 +164,9 @@ export function ItemListTable({
                 <>
                   <th className="px-3 py-2.5 text-center">생산 공정</th>
                   {showPcbSideColumn ? <th className="px-3 py-2.5 text-center">면</th> : null}
+                  <th className="px-3 py-2.5 text-right">SMD</th>
+                  <th className="px-3 py-2.5 text-right">후공정</th>
                   <th className="px-3 py-2.5 text-right">가공비</th>
-                  <th className="px-3 py-2.5 text-right">자재비</th>
                 </>
               ) : null}
               {showBomColumn ? <th className="px-3 py-2.5 text-center">BOM</th> : null}
@@ -197,8 +208,16 @@ export function ItemListTable({
                         {cell(formatItemPcbSideModeLabel(item.pcbSideMode))}
                       </td>
                     ) : null}
+                    {showBoardGroupColumn ? (
+                      <td
+                        className={`px-3 py-2.5 font-mono text-xs text-slate-700 ${ERP_TABLE_TD_WRAP_CLASS}`}
+                      >
+                        {cell(item.boardGroupKey)}
+                      </td>
+                    ) : null}
+                    {moneyCell(displayItemSmdUnitPrice(item))}
+                    {moneyCell(displayItemDipUnitPrice(item))}
                     {moneyCell(displayItemProcessingUnitPrice(item))}
-                    {moneyCell(displayItemMaterialUnitPrice(item))}
                   </>
                 ) : null}
                 {hideMaterialDetailColumns ? null : (
@@ -227,8 +246,9 @@ export function ItemListTable({
                         {cell(formatItemPcbSideModeLabel(item.pcbSideMode))}
                       </td>
                     ) : null}
+                    {moneyCell(displayItemSmdUnitPrice(item))}
+                    {moneyCell(displayItemDipUnitPrice(item))}
                     {moneyCell(displayItemProcessingUnitPrice(item))}
-                    {moneyCell(displayItemMaterialUnitPrice(item))}
                   </>
                 ) : null}
                 {showBomColumn ? (

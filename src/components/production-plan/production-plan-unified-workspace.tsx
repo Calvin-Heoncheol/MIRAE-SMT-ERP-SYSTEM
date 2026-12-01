@@ -604,6 +604,11 @@ export function ProductionPlanUnifiedWorkspace({
           </div>
         ) : null}
 
+        <div className="shrink-0 border-b border-slate-100 bg-slate-50/80 px-4 py-1.5 text-[11px] text-slate-500">
+          고객 공정 분리 품목은 보드 묶음 키(또는 작업번호 접두)가 같으면 한 보드입니다. 목표·실적 수량을
+          SMD+후공정으로 합치지 마세요.
+        </div>
+
         {moveSource ? (
           <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
             <span className="font-semibold">

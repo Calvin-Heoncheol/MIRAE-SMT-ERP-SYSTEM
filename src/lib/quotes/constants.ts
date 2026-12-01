@@ -37,8 +37,9 @@ export const SMT_SETUP_MINUTES_PER_PART_DOMESTIC = 2
 export const SMT_SETUP_MINUTES_PER_PART_EXPORT = SMT_SETUP_MINUTES_PER_PART_DOMESTIC
 /** 후공정 임율: 국내 ₩460/분 */
 export const POST_RATE_DOMESTIC = 460
-/** 후공정 임율: 해외 ₩800/분 */
-export const POST_RATE_EXPORT = 800
+/** 후공정 임율: 해외 $0.4074/분 (표시·계산 원본은 원화, 환율 QUOTE_KRW_PER_USD) */
+export const POST_RATE_EXPORT_USD = 0.4074
+export const POST_RATE_EXPORT = POST_RATE_EXPORT_USD * QUOTE_KRW_PER_USD
 /** 분당임률 구성 — 직접노무비 */
 export const POST_RATE_DIRECT_LABOR = 330
 /** 분당임률 구성 — 간접노무비 (반장·자재·관리 인력) */

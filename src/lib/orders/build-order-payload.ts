@@ -72,16 +72,34 @@ function matchRegisteredProduct(
   if (item.productId) {
     return {
       ok: false as const,
-      message: `${rowLabel} 제품명이 등록 정보와 다릅니다. 목록에서 다시 선택하세요.`,
+      message: `${rowLabel} 연결된 품목을 찾을 수 없습니다. 목록에서 다시 선택하세요.`,
     }
   }
 
   const sameCodeProducts = findProductsByCode(products, item.productCode, customer)
+  // 코드가 품목등록에 1개만 있으면 제품명이 달라도 연결 복구 (발주 스냅샷명 허용)
+  if (sameCodeProducts.length === 1) {
+    return { ok: true as const, product: sameCodeProducts[0]! }
+  }
+
   const sameCodeNames = uniqueProductNames(sameCodeProducts)
   if (sameCodeNames.length > 1 && !item.productName) {
     return {
       ok: false as const,
       message: `${rowLabel} 같은 제품코드에 제품명이 ${sameCodeNames.length}개 있습니다. 드롭다운에서 제품명을 선택하세요.`,
+    }
+  }
+
+  if (sameCodeProducts.length > 1) {
+    const narrowed = sameCodeProducts.filter(
+      (product) => product.productName === item.productName.trim(),
+    )
+    if (narrowed.length === 1) {
+      return { ok: true as const, product: narrowed[0]! }
+    }
+    return {
+      ok: false as const,
+      message: `${rowLabel} 같은 제품코드에 버전이 여러 개 있습니다. 드롭다운에서 버전을 선택하세요.`,
     }
   }
 
@@ -185,16 +203,43 @@ export function validateOrderItems(
       customer,
       rowLabel,
     )
-    if (!matched.ok) {
-      return matched
-    }
 
-    if (item.isAdhoc) {
+    // 품목등록에 없어도 코드·명·수량·단가만으로 발주 등록 가능 (생산 연동은 product_id 있을 때만)
+    if (!matched.ok) {
+      if (item.formProductId || item.productId) {
+        return matched
+      }
       validated.push({
         lineId: item.lineId,
         productId: null,
-        productCode: matched.product.productCode,
-        productName: matched.product.productName,
+        productCode: item.productCode,
+        productName: item.productName,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        setupCost: 0,
+        smdUnitPrice: item.unitPrice,
+        dipUnitPrice: 0,
+        materialCost: 0,
+        processType: null,
+        orderAmount: item.orderAmount,
+        deliveryDate: headerDeliveryDate || item.deliveryDate,
+        workNumber: '',
+        isAdhoc: true,
+      })
+      continue
+    }
+
+    // 추가작업·신규 미등록 입력은 product_id 없이 저장.
+    // 기존 라인(lineId)이 품목코드로 유일하게 매칭되면 연결을 복구한다.
+    const shouldKeepAdhoc =
+      item.isAdhoc && !(item.lineId && matched.product && !item.formProductId)
+
+    if (shouldKeepAdhoc) {
+      validated.push({
+        lineId: item.lineId,
+        productId: null,
+        productCode: item.productCode || matched.product.productCode,
+        productName: item.productName || matched.product.productName,
         quantity: item.quantity,
         unitPrice: item.unitPrice,
         setupCost: 0,
@@ -213,8 +258,9 @@ export function validateOrderItems(
     validated.push({
       lineId: item.lineId,
       productId: matched.product.id,
-      productCode: matched.product.productCode,
-      productName: matched.product.productName,
+      // 발주 문서 스냅샷 — 화면에서 고친 코드·명을 그대로 저장 (품목 연결은 productId)
+      productCode: item.productCode || matched.product.productCode,
+      productName: item.productName || matched.product.productName,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
       setupCost: item.setupCost,

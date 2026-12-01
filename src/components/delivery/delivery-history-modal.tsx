@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCanDeleteRecords } from '@/components/auth/auth-profile-provider'
 import { ChangeReasonModal } from '@/components/change-logs/change-reason-modal'
+import { CHANGE_REASON_PROMPT_ENABLED } from '@/lib/change-logs/flags'
 import { ProductCombobox } from '@/components/orders/product-combobox'
 import { ErpButton } from '@/components/ui/erp-button'
 import { useErpConfirm } from '@/components/ui/erp-confirm'
@@ -998,7 +999,7 @@ export function DeliveryHistoryModal({
   }
 
   async function handleSave() {
-    if (hasDraftUnitPriceChange(drafts, initialUnitPricesRef.current)) {
+    if (CHANGE_REASON_PROMPT_ENABLED && hasDraftUnitPriceChange(drafts, initialUnitPricesRef.current)) {
       setReasonOpen(true)
       return
     }

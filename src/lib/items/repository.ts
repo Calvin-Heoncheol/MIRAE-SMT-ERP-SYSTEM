@@ -40,6 +40,14 @@ export type DeleteItemResult =
 const PROCESS_BILLING_MIGRATION_HINT =
   '공정별 분리 청구 컬럼이 없습니다. Supabase SQL Editor에서 supabase/migrate-items-process-billing-codes.sql 을 실행해 주세요.'
 
+const BOARD_GROUP_MIGRATION_HINT =
+  '보드 묶음 키 컬럼이 없습니다. Supabase SQL Editor에서 supabase/migrate-items-board-group-key.sql 을 실행해 주세요.'
+
+function mapBoardGroupColumnError(detail: string, boardGroupKey?: string) {
+  if (!/board_group_key/i.test(detail)) return null
+  return String(boardGroupKey || '').trim() ? BOARD_GROUP_MIGRATION_HINT : null
+}
+
 /** 공정별 분리 청구 코드 저장 — 값이 없고 바뀐 것도 없으면 DB 를 건드리지 않음 (컬럼 미적용 DB 호환) */
 async function saveItemProcessBillingCodes(
   supabase: ReturnType<typeof createSupabaseClient>,
@@ -506,6 +514,17 @@ export async function createItem(payload: ItemPayload): Promise<SaveItemResult> 
       error = retry.error
     }
 
+    if (error && /board_group_key/i.test(error.message)) {
+      const boardHint = mapBoardGroupColumnError(error.message, insertPayload.boardGroupKey)
+      if (boardHint && String(insertPayload.boardGroupKey || '').trim()) {
+        return { ok: false, reason: 'query', detail: boardHint }
+      }
+      const { board_group_key: _omitBoard, ...withoutBoard } = insertRow as Record<string, unknown>
+      const retry = await supabase.from('items').insert(withoutBoard).select('id').single()
+      data = retry.data
+      error = retry.error
+    }
+
     if (!error && data?.id) {
       const codesError = await saveItemProcessBillingCodes(supabase, data.id, insertPayload)
       return { ok: true, id: data.id, changeLogWarning: codesError ?? undefined }
@@ -942,6 +961,17 @@ export async function updateItem(
         const row = toItemUpdateRow(updatePayload) as Record<string, unknown>
         const { production_std: _omitStd, ...withoutStd } = row
         const retry = await supabase.from('items').update(withoutStd).eq('id', key)
+        if (retry.error) {
+          return { ok: false, reason: 'query', detail: retry.error.message }
+        }
+      } else if (/board_group_key/i.test(error.message)) {
+        const boardHint = mapBoardGroupColumnError(error.message, updatePayload.boardGroupKey)
+        if (boardHint && String(updatePayload.boardGroupKey || '').trim()) {
+          return { ok: false, reason: 'query', detail: boardHint }
+        }
+        const row = toItemUpdateRow(updatePayload) as Record<string, unknown>
+        const { board_group_key: _omitBoard, ...withoutBoard } = row
+        const retry = await supabase.from('items').update(withoutBoard).eq('id', key)
         if (retry.error) {
           return { ok: false, reason: 'query', detail: retry.error.message }
         }

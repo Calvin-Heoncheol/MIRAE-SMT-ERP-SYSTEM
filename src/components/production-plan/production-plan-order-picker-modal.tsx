@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { ErpModal } from '@/components/ui/erp-modal'
 import { displayOrderPoNumber } from '@/lib/orders/utils'
+import { productionPlanBoardLabel } from '@/lib/production-plan/board-pair'
 import type { ProductionPlanBoardRow } from '@/lib/production-plan/types'
 import { formatCalendarDayLabel, formatWeekdayLabel } from '@/lib/smt/plan/utils'
 import { ERP_TABLE_HEAD_CLASS } from '@/lib/ui/tokens'
@@ -38,7 +39,15 @@ export function ProductionPlanOrderPickerModal({
     return orderLines
       .filter((row) =>
         matchesSearch(
-          [row.orderNumber, row.customerPoNumber, row.customer, row.productName, row.productCode],
+          [
+            row.orderNumber,
+            row.customerPoNumber,
+            row.customer,
+            row.productName,
+            row.productCode,
+            row.boardGroupKey,
+            row.workNumber,
+          ],
           q,
         ),
       )
@@ -72,13 +81,14 @@ export function ProductionPlanOrderPickerModal({
                 <th className="whitespace-nowrap border-b border-slate-200 bg-slate-50 px-3 py-2">발주번호</th>
                 <th className="whitespace-nowrap border-b border-slate-200 bg-slate-50 px-3 py-2">고객사</th>
                 <th className="border-b border-slate-200 bg-slate-50 px-3 py-2">모델명</th>
+                <th className="whitespace-nowrap border-b border-slate-200 bg-slate-50 px-3 py-2">보드 묶음</th>
                 <th className="whitespace-nowrap border-b border-slate-200 bg-slate-50 px-3 py-2 text-right">목표수량</th>
               </tr>
             </thead>
             <tbody>
               {!items.length ? (
                 <tr>
-                  <td colSpan={4} className="py-10 text-center text-sm text-slate-400">
+                  <td colSpan={5} className="py-10 text-center text-sm text-slate-400">
                     {search.trim() ? '검색 결과 없음' : '배정할 발주가 없습니다'}
                   </td>
                 </tr>
@@ -95,6 +105,16 @@ export function ProductionPlanOrderPickerModal({
                     </td>
                     <td className="whitespace-nowrap px-3 py-2">{row.customer || '—'}</td>
                     <td className="px-3 py-2 font-semibold">{row.productName || '—'}</td>
+                    <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-slate-600">
+                      {(() => {
+                        const label = productionPlanBoardLabel(row)
+                        return label ? (
+                          <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-800">{label}</span>
+                        ) : (
+                          '—'
+                        )
+                      })()}
+                    </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right font-bold tabular-nums">
                       {Math.max(0, Math.round(row.orderQty || 0)).toLocaleString('ko-KR')}
                     </td>
@@ -105,7 +125,8 @@ export function ProductionPlanOrderPickerModal({
           </table>
         </div>
         <p className="text-xs text-slate-400">
-          행을 클릭하면 자재·SMD·후공정 일정을 입력하는 창이 열립니다.
+          행을 클릭하면 자재·SMD·후공정 일정을 입력합니다. 보드 묶음 키가 같으면 SMD·후공정 품목이 한
+          보드입니다(수량 이중집계 금지).
         </p>
       </div>
     </ErpModal>

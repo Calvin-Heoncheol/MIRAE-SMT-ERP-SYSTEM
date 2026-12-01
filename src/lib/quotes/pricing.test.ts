@@ -16,7 +16,8 @@ describe('후공정 분당 임률', () => {
     const sum = POST_RATE_DIRECT_LABOR + POST_RATE_OVERHEAD + POST_RATE_CORPORATE_PROFIT + POST_RATE_ADMIN
     expect(getPostRate('domestic')).toBe(sum)
     expect(getPostRate('export')).toBe(sum + POST_RATE_EXPORT_SURCHARGE)
-    expect(getPostRate('export')).toBe(800)
+    expect(getPostRate('export')).toBe(0.4074 * 1300)
+    expect(getPostRate('export')).toBe(529.62)
   })
 })
 

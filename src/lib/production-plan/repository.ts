@@ -295,6 +295,7 @@ export async function fetchProductionPlanBoard(
     return {
       pcbSideMode: product.pcbSideMode,
       productionStd: product.productionStd,
+      boardGroupKey: product.boardGroupKey || '',
     }
   }
 
@@ -535,6 +536,7 @@ export async function fetchProductionPlanBoard(
       productCode: line.productCode,
       productKindLabel: line.productKindLabel,
       ...planProductFields(productId),
+      workNumber: String(line.workNumber || '').trim(),
       targetId: line.orderLineId,
       splitPcbSides: line.splitPcbSides,
       orderQty: Math.floor(line.quantity),
@@ -708,6 +710,7 @@ export async function fetchProductionPlanBoard(
       productCode: line.productCode,
       productKindLabel: line.productKindLabel,
       ...planProductFields(productId),
+      workNumber: String(line.workNumber || '').trim(),
       targetId: groupId,
       splitPcbSides: false,
       orderQty: Math.floor(line.quantity),

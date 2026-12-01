@@ -6,6 +6,7 @@ import { CustomerCombobox } from '@/components/orders/customer-combobox'
 import { OrderItemsForm } from '@/components/orders/order-items-form'
 import { EntityChangeHistoryButton } from '@/components/change-logs/entity-change-history-button'
 import { ChangeReasonModal } from '@/components/change-logs/change-reason-modal'
+import { CHANGE_REASON_PROMPT_ENABLED } from '@/lib/change-logs/flags'
 import { useBusy } from '@/components/ui/busy-provider'
 import { useErpConfirm } from '@/components/ui/erp-confirm'
 import { ErpButton } from '@/components/ui/erp-button'
@@ -251,6 +252,7 @@ function OrderModalContent({
     }
 
     if (
+      CHANGE_REASON_PROMPT_ENABLED &&
       mode === 'edit' &&
       order &&
       hasOrderUnitPriceChange(order.items, payload.items)

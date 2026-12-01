@@ -6,7 +6,6 @@ import {
 } from './process-scope'
 import { isBillingOnlyOrderItem, computeOrderLineAmortizedUnitPrice, resolveOrderLineSmdUnitPrice } from './utils'
 import type { Product } from '@/lib/products/types'
-import { findProductsByCode } from '@/lib/products/utils'
 
 let orderItemRowKeyCounter = 0
 
@@ -168,38 +167,22 @@ export function orderItemsFromDetail(
   })
 }
 
-/** 수정 모달 — 저장된 추가작업 행에 companion 연결·버전 표시용 productId 복원 */
+/**
+ * 수정 모달 — 추가작업(companion) 행 연결만 복원.
+ * 청구 전용(product_id 없음) 행에 코드로 productId 를 다시 붙이지 않는다.
+ * (잘못 붙이면 제품명 스냅샷 검증/저장이 막힐 수 있음)
+ */
 export function hydrateOrderItemsFromDetail(
   items: OrderItemForm[],
-  products: Product[],
-  customer: string,
+  _products: Product[],
+  _customer: string,
 ): OrderItemForm[] {
-  const customerName = customer.trim()
-  const withProductIds = items.map((item) => {
-    if (!item.isAdhoc) return item
-
-    let productId = item.productId.trim()
-    if (!productId && item.productCode.trim()) {
-      const matches = findProductsByCode(products, item.productCode, customerName)
-      const narrowed = item.productName.trim()
-        ? matches.filter((product) => product.productName === item.productName.trim())
-        : matches
-      if (narrowed.length === 1) productId = narrowed[0]!.id
-      else if (matches.length === 1) productId = matches[0]!.id
-    }
-
-    return {
-      ...item,
-      ...(productId ? { productId } : {}),
-    }
-  })
-
   let parentKey = ''
   let parentCode = ''
   let parentProductId = ''
   let parentProductName = ''
 
-  return withProductIds.map((item) => {
+  return items.map((item) => {
     if (!item.isAdhoc) {
       parentKey = item.rowKey
       parentCode = item.productCode.trim()
@@ -217,12 +200,15 @@ export function hydrateOrderItemsFromDetail(
       return item
     }
 
-    const productId = item.productId.trim() || parentProductId
     return {
       ...item,
       companionOfRowKey: parentKey,
-      ...(productId ? { productId } : {}),
-      // 추가비용 companion 은 부모 품명과 동일 — 표시용 productId 유지
+      // companion 표시용 — DB product_id 가 없을 때만 부모 id 를 폼에만 붙임
+      ...(item.productId.trim()
+        ? {}
+        : parentProductId
+          ? { productId: parentProductId }
+          : {}),
       ...(parentProductName && !item.productName.trim()
         ? { productName: parentProductName }
         : {}),

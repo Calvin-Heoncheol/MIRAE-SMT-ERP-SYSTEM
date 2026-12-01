@@ -67,10 +67,22 @@ export function getPickPlaceReviewReasonTags(row: PickPlaceClassifiedRow): PickP
   return [...tags]
 }
 
-export function hasBlockingPickPlaceReview(row: PickPlaceClassifiedRow): boolean {
+export type PickPlaceReviewOptions = {
+  /** AI 견적 SMT 전용 — 수삽/DIP 후보는 견적 적용을 막지 않음 */
+  smtOnly?: boolean
+}
+
+export function hasBlockingPickPlaceReview(
+  row: PickPlaceClassifiedRow,
+  options?: PickPlaceReviewOptions,
+): boolean {
   if (row.confidence !== 'ambiguous' || row.category === 'skip') return false
   const tags = getPickPlaceReviewReasonTags(row)
-  return tags.some((tag) => !NON_BLOCKING_PICK_PLACE_REVIEW_TAGS.has(tag))
+  return tags.some((tag) => {
+    if (NON_BLOCKING_PICK_PLACE_REVIEW_TAGS.has(tag)) return false
+    if (options?.smtOnly && tag === 'dip_candidate') return false
+    return true
+  })
 }
 
 export function isDuplicateOnlyPickPlaceReview(row: PickPlaceClassifiedRow): boolean {
@@ -79,8 +91,11 @@ export function isDuplicateOnlyPickPlaceReview(row: PickPlaceClassifiedRow): boo
   return tags.length > 0 && tags.every((tag) => tag === 'designator_duplicate')
 }
 
-export function countBlockingPickPlaceReviews(rows: PickPlaceClassifiedRow[]) {
-  return rows.filter(hasBlockingPickPlaceReview).length
+export function countBlockingPickPlaceReviews(
+  rows: PickPlaceClassifiedRow[],
+  options?: PickPlaceReviewOptions,
+) {
+  return rows.filter((row) => hasBlockingPickPlaceReview(row, options)).length
 }
 
 export function countDuplicateOnlyPickPlaceReviews(rows: PickPlaceClassifiedRow[]) {
@@ -113,6 +128,9 @@ export function rowMatchesPickPlaceReviewFilter(
   return getPickPlaceReviewReasonTags(row).includes(filter)
 }
 
-export function isPickPlaceAnalysisReadyForQuote(rows: PickPlaceClassifiedRow[]) {
-  return countBlockingPickPlaceReviews(rows) === 0
+export function isPickPlaceAnalysisReadyForQuote(
+  rows: PickPlaceClassifiedRow[],
+  options?: PickPlaceReviewOptions,
+) {
+  return countBlockingPickPlaceReviews(rows, options) === 0
 }

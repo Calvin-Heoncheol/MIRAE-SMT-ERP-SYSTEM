@@ -201,6 +201,7 @@ export function mapItemRecord(row: {
   safety_stock?: number | null
   smd_billing_code?: string | null
   post_billing_code?: string | null
+  board_group_key?: string | null
   item_category: number | string
   is_active: boolean
   created_at: string
@@ -270,6 +271,10 @@ export function mapItemRecord(row: {
     safetyStock,
     smdBillingCode: itemCategory === 3 ? String(row.smd_billing_code || '').trim() : '',
     postBillingCode: itemCategory === 3 ? String(row.post_billing_code || '').trim() : '',
+    boardGroupKey:
+      itemCategory === 3 || itemCategory === 4
+        ? String(row.board_group_key || '').trim()
+        : '',
     isActive: row.is_active !== false,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -306,6 +311,7 @@ export function toItemInsertRow(payload: ItemPayload) {
     baseline_quote_id: payload.baselineQuoteId.trim() || null,
     item_category: payload.itemCategory,
     safety_stock: Math.max(0, Math.floor(Number(payload.safetyStock) || 0)),
+    board_group_key: String(payload.boardGroupKey || '').trim(),
   }
   if (isCanonicalItemInternalId(id)) {
     return { id, ...row }
@@ -338,6 +344,7 @@ export function toItemUpdateRow(payload: Omit<ItemPayload, 'id'>) {
     smt_quote_parts: itemSmtQuotePartsToJson(payload.smtQuoteParts),
     baseline_quote_id: payload.baselineQuoteId.trim() || null,
     item_category: payload.itemCategory,
+    board_group_key: String(payload.boardGroupKey || '').trim(),
   }
 }
 
@@ -473,6 +480,7 @@ export function itemFromPayload(
     safetyStock: payload.safetyStock,
     smdBillingCode: String(payload.smdBillingCode || '').trim(),
     postBillingCode: String(payload.postBillingCode || '').trim(),
+    boardGroupKey: String(payload.boardGroupKey || '').trim(),
     isActive: options?.isActive !== false,
     createdAt: options?.createdAt || now,
     updatedAt: options?.updatedAt || now,
@@ -487,6 +495,7 @@ export function itemSearchHaystack(item: Item) {
     item.customerId,
     item.smdBillingCode,
     item.postBillingCode,
+    item.boardGroupKey,
     item.version,
     item.name,
     item.specification,

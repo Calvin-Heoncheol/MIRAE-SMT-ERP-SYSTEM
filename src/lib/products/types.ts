@@ -31,6 +31,8 @@ export type Product = {
   productKind: ProductKind
   /** 반제품 종수·Tech Time */
   productionStd: ItemProductionStd
+  /** 같은 보드 SMD·후공정 품목 묶음 키 */
+  boardGroupKey: string
   /** @deprecated */
   smtQuoteParts: ItemSmtQuoteParts
   /** @deprecated */

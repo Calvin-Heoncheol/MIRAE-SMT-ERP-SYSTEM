@@ -26,6 +26,10 @@ export type ProductionPlanBoardRow = {
   productName: string
   productCode: string
   productKindLabel: string
+  /** 같은 보드 SMD·후공정 묶음 키 — 생산 화면에서 한 보드로 표시 */
+  boardGroupKey?: string
+  /** 발주 작업번호 — 보드 페어(접두) 규칙용 */
+  workNumber?: string
   /** 품목 면모드 — 부하(Tech Time) 해석용 */
   pcbSideMode?: ProductPcbSideMode
   /** 반제품 종수·Tech Time — 부하 계산용 */

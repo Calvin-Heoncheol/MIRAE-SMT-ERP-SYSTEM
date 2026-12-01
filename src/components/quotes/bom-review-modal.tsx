@@ -20,6 +20,8 @@ type BomReviewModalProps = {
   pickPlaceAnalysis?: AltiumPickPlaceAnalysis | null
   boardIndex?: number
   dipForms: DipBoardForm[]
+  /** SMT 견적만 — DIP 수삽 제안 적용 안 함 */
+  smtOnly?: boolean
   onClose: () => void
   onApply: (input: {
     analysis: AltiumBomAnalysis
@@ -162,12 +164,13 @@ function BomReviewModalContent({
   pickPlaceAnalysis,
   boardIndex = 0,
   dipForms,
+  smtOnly = false,
   onClose,
   onApply,
 }: BomReviewModalProps & { analysis: AltiumBomAnalysis }) {
   const [view, setView] = useState<'lines' | 'crossref'>(pickPlaceAnalysis ? 'crossref' : 'lines')
   const [showAllCrossRef, setShowAllCrossRef] = useState(false)
-  const [applyDipSuggestion, setApplyDipSuggestion] = useState(true)
+  const [applyDipSuggestion, setApplyDipSuggestion] = useState(!smtOnly)
 
   const crossRef = useMemo(() => {
     if (!analysis || !pickPlaceAnalysis) return null
@@ -190,7 +193,7 @@ function BomReviewModalContent({
   function handleApply() {
     let nextDipForms: DipBoardForm[] | undefined
 
-    if (applyDipSuggestion && dipSuggestion && dipForms[boardIndex]) {
+    if (!smtOnly && applyDipSuggestion && dipSuggestion && dipForms[boardIndex]) {
       nextDipForms = dipForms.map((item, index) =>
         index === boardIndex
           ? {
@@ -223,7 +226,9 @@ function BomReviewModalContent({
       contentClassName="px-5 py-4"
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {dipSuggestion && (dipSuggestion.dipGeneral > 0 || dipSuggestion.dipConnector > 0) ? (
+          {!smtOnly &&
+          dipSuggestion &&
+          (dipSuggestion.dipGeneral > 0 || dipSuggestion.dipConnector > 0) ? (
             <label className="flex items-center gap-2 text-xs text-slate-700">
               <input
                 type="checkbox"
@@ -232,6 +237,8 @@ function BomReviewModalContent({
               />
               DIP 수삽 제안 적용 (일반 {dipSuggestion.dipGeneral} · 커넥터 {dipSuggestion.dipConnector})
             </label>
+          ) : smtOnly ? (
+            <p className="text-xs text-slate-500">AI 견적은 SMT만 반영합니다. 납땜·후공정은 견적서에서 수동 입력하세요.</p>
           ) : (
             <span />
           )}
