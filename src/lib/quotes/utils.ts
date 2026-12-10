@@ -194,5 +194,6 @@ function estimateInputFromDetailWithActiveRates(quote: QuoteListItem): EstimateI
     includeMetalMask: settings.includeMetalMask !== false,
     metalMaskSide: settings.metalMaskSide,
     unitPriceRoundUnit: settings.unitPriceRoundUnit,
+    setupRoundUnit: settings.setupRoundUnit,
   }
 }

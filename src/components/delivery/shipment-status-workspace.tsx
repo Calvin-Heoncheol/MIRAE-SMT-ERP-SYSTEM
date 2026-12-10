@@ -1,317 +1,331 @@
 'use client'
 
-import { Fragment, useMemo, useState } from 'react'
-import { DateRangeFilter } from '@/components/ui/date-range-filter'
-import { DeliveryDueBadge } from '@/components/ui/delivery-due-badge'
+import { useEffect, useMemo, useState } from 'react'
 import { EmptyListState } from '@/components/ui/empty-list-state'
-import { ErpTableHead, ErpTableShell, ErpTableTd, ErpTableTh } from '@/components/ui/erp-table'
 import { FetchErrorBanner } from '@/components/ui/fetch-error-banner'
-import { FilterChipBar, STATUS_FILTER_TONES } from '@/components/ui/filter-chip'
-import { KpiStatCard } from '@/components/ui/kpi-stat-card'
 import { PageShell } from '@/components/ui/page-shell'
 import { WorkspaceHeader } from '@/components/ui/workspace-header'
 import {
   classifyShipmentStatusRow,
-  filterShipmentStatusRowsByDate,
-  matchesShipmentStatusFilter,
+  collectShipmentMonthHits,
+  getShipmentDailyColumns,
+  matchesShipmentDailyMonth,
   matchesShipmentStatusSearch,
-  type ShipmentStatusFilter,
+  remainingShipmentQuantity,
+  sumShipmentsByDate,
   type ShipmentStatusRow,
 } from '@/lib/delivery/shipment-status'
 import type { FetchShipmentStatusResult } from '@/lib/delivery/shipment-status-repository'
-import { DATE_RANGE_FILTER_LABEL, hasDateRangeFilter } from '@/lib/ui/date-range'
-import { ERP_MODULE_ACCENT, ERP_TABLE_ROW_CLASS, formatEmptyListMessage } from '@/lib/ui/tokens'
+import { todayYmdSeoul } from '@/lib/orders/utils'
+import {
+  addMonthsYmd,
+  formatMonthLabel,
+  getMonthStartYmd,
+} from '@/lib/production-plan/calendar'
+import { ERP_CODE_TEXT_CLASS, ERP_MODULE_ACCENT, formatEmptyListMessage } from '@/lib/ui/tokens'
 
 type ShipmentStatusWorkspaceProps = {
   result: FetchShipmentStatusResult
 }
 
-const SEGMENT_SHADES = {
-  done: ['bg-emerald-600', 'bg-emerald-400'],
-  open: ['bg-sky-600', 'bg-sky-400'],
-} as const
-
-type BarSegment = { key: string; width: number; className: string; title: string }
-
-function buildBarSegments(row: ShipmentStatusRow, done: boolean): BarSegment[] {
-  const total = row.orderQuantity > 0 ? row.orderQuantity : Math.max(1, row.shippedQuantity)
-  const shades = done ? SEGMENT_SHADES.done : SEGMENT_SHADES.open
-  const segments: BarSegment[] = []
-  let used = 0
-
-  row.shipments.forEach((shipment, index) => {
-    const width = Math.min(100 - used, (shipment.quantity / total) * 100)
-    if (width <= 0) return
-    used += width
-    segments.push({
-      key: shipment.id,
-      width,
-      className: shades[index % shades.length]!,
-      title: `${shipment.round}차 · ${shipment.recordDate} · ${shipment.quantity.toLocaleString('ko-KR')}개`,
-    })
-  })
-
-  // 출하 기록과 누적 합계가 어긋나는 예전 데이터 — 남는 양은 한 칸으로
-  const recordedQty = row.shipments.reduce((sum, shipment) => sum + shipment.quantity, 0)
-  const missingQty = row.shippedQuantity - recordedQty
-  if (missingQty > 0 && used < 100) {
-    segments.push({
-      key: 'unrecorded',
-      width: Math.min(100 - used, (missingQty / total) * 100),
-      className: 'bg-slate-400',
-      title: `차수 미확인 · ${missingQty.toLocaleString('ko-KR')}개`,
-    })
-  }
-
-  return segments
-}
-
-function ShipmentProgressBar({
-  row,
-  expanded,
-  onToggle,
+function MonthNav({
+  monthStart,
+  onChange,
 }: {
-  row: ShipmentStatusRow
-  expanded: boolean
-  onToggle: () => void
+  monthStart: string
+  onChange: (next: string) => void
 }) {
-  const done = classifyShipmentStatusRow(row) === 'done'
-  const percent =
-    row.orderQuantity > 0 ? Math.min(100, Math.round((row.shippedQuantity / row.orderQuantity) * 100)) : 0
-  const segments = buildBarSegments(row, done)
-  const roundCount = row.shipments.length
-
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      disabled={roundCount === 0}
-      aria-expanded={expanded}
-      className="w-full min-w-[220px] rounded-lg px-1 py-0.5 text-left transition enabled:hover:bg-sky-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 disabled:cursor-default"
-    >
-      <div className="mb-1 flex items-baseline justify-between gap-2 text-xs tabular-nums">
-        <span className="font-semibold text-slate-800">
-          {row.shippedQuantity.toLocaleString('ko-KR')}
-          <span className="font-medium text-slate-400"> / {row.orderQuantity.toLocaleString('ko-KR')}</span>
-        </span>
-        <span className="flex items-baseline gap-1.5">
-          {roundCount > 0 ? (
-            <span className="text-[11px] font-medium text-slate-500">
-              {roundCount}차 {expanded ? '▲' : '▼'}
-            </span>
-          ) : null}
-          <span className={done ? 'font-semibold text-emerald-700' : 'text-slate-500'}>{percent}%</span>
-        </span>
-      </div>
-      <div className="flex h-2.5 gap-px overflow-hidden rounded-full bg-slate-100">
-        {segments.map((segment) => (
-          <div
-            key={segment.key}
-            title={segment.title}
-            className={`h-full shrink-0 ${segment.className}`}
-            style={{ width: `${segment.width}%` }}
-          />
-        ))}
-      </div>
-    </button>
+    <div className="flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => onChange(addMonthsYmd(monthStart, -1))}
+        aria-label="이전 달"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-base font-semibold text-slate-600 hover:bg-slate-50"
+      >
+        ‹
+      </button>
+      <p className="min-w-[7.5rem] px-1 text-center text-sm font-bold tabular-nums text-slate-900">
+        {formatMonthLabel(monthStart)}
+      </p>
+      <button
+        type="button"
+        onClick={() => onChange(addMonthsYmd(monthStart, 1))}
+        aria-label="다음 달"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-base font-semibold text-slate-600 hover:bg-slate-50"
+      >
+        ›
+      </button>
+      <button
+        type="button"
+        onClick={() => onChange(getMonthStartYmd(todayYmdSeoul()))}
+        className="ml-0.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+      >
+        이번 달
+      </button>
+    </div>
   )
 }
 
-function ShipmentRoundsDetail({ row }: { row: ShipmentStatusRow }) {
-  const cumulativeByRound = row.shipments.reduce<number[]>(
-    (acc, shipment) => [...acc, (acc.at(-1) ?? 0) + shipment.quantity],
-    [],
-  )
+function weekdayTone(weekdayIndex: number) {
+  if (weekdayIndex === 0) return 'text-rose-300'
+  if (weekdayIndex === 6) return 'text-sky-300'
+  return 'text-slate-300'
+}
+
+function ShipmentDailyTable({
+  rows,
+  monthStart,
+}: {
+  rows: ShipmentStatusRow[]
+  monthStart: string
+}) {
+  const columns = useMemo(() => getShipmentDailyColumns(monthStart), [monthStart])
+  const today = todayYmdSeoul()
+
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-      <table className="w-full max-w-xl text-xs tabular-nums">
-        <thead>
-          <tr className="text-left text-slate-500">
-            <th className="py-1 pr-4 font-medium">차수</th>
-            <th className="py-1 pr-4 font-medium">출하일</th>
-            <th className="py-1 pr-4 text-right font-medium">수량</th>
-            <th className="py-1 pr-4 text-right font-medium">누적</th>
-            <th className="py-1 font-medium">출하번호</th>
-          </tr>
-        </thead>
-        <tbody>
-          {row.shipments.map((shipment, index) => (
-            <tr key={shipment.id} className="border-t border-slate-100 text-slate-700">
-              <td className="py-1 pr-4 font-semibold">{shipment.round}차</td>
-              <td className="py-1 pr-4">{shipment.recordDate}</td>
-              <td className="py-1 pr-4 text-right font-semibold">
-                {shipment.quantity.toLocaleString('ko-KR')}
-              </td>
-              <td className="py-1 pr-4 text-right text-slate-500">
-                {(cumulativeByRound[index] ?? 0).toLocaleString('ko-KR')} /{' '}
-                {row.orderQuantity.toLocaleString('ko-KR')}
-              </td>
-              <td className="py-1 text-slate-500">{shipment.shipmentId}</td>
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="min-h-0 flex-1 overflow-auto">
+        <table className="w-max min-w-full border-collapse text-left text-xs">
+          <thead className="sticky top-0 z-[2]">
+            <tr className="bg-slate-800 text-white">
+              <th
+                rowSpan={2}
+                className="sticky left-0 z-[3] w-[6.5rem] min-w-[6.5rem] max-w-[6.5rem] border-b border-r border-slate-700 bg-slate-800 px-2.5 py-2 text-left font-semibold"
+              >
+                고객사
+              </th>
+              <th
+                rowSpan={2}
+                className="sticky left-[6.5rem] z-[3] w-[7.5rem] min-w-[7.5rem] max-w-[7.5rem] border-b border-r border-slate-700 bg-slate-800 px-2.5 py-2 text-left font-semibold"
+              >
+                발주번호
+              </th>
+              <th
+                rowSpan={2}
+                className="min-w-[7rem] border-b border-r border-slate-700 px-2.5 py-2 text-left font-semibold"
+              >
+                품목코드
+              </th>
+              <th
+                rowSpan={2}
+                className="min-w-[11rem] border-b border-r border-slate-700 px-2.5 py-2 text-left font-semibold"
+              >
+                품목명
+              </th>
+              <th
+                colSpan={3}
+                className="border-b border-r border-slate-700 px-2 py-1.5 text-center font-semibold"
+              >
+                전체 출하
+              </th>
+              <th
+                colSpan={columns.length}
+                className="border-b border-slate-700 px-2 py-1.5 text-center font-semibold"
+              >
+                {formatMonthLabel(monthStart)} 일별 출하
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+            <tr className="bg-slate-700 text-white">
+              <th className="border-b border-r border-slate-600 px-2 py-1.5 text-right font-medium">
+                발주수량
+              </th>
+              <th className="border-b border-r border-slate-600 px-2 py-1.5 text-right font-medium">
+                잔여수량
+              </th>
+              <th className="border-b border-r border-slate-600 px-2 py-1.5 text-right font-medium">
+                출하수량
+              </th>
+              {columns.map((column) => (
+                <th
+                  key={column.ymd}
+                  className={`min-w-[2.35rem] border-b border-slate-600 px-0.5 py-1 text-center font-medium ${
+                    column.ymd === today ? 'bg-amber-500/30' : ''
+                  }`}
+                  title={column.ymd}
+                >
+                  <div className="leading-tight">{String(column.day).padStart(2, '0')}일</div>
+                  <div className={`text-[10px] font-normal ${weekdayTone(column.weekdayIndex)}`}>
+                    {column.weekdayLabel}
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => {
+              const byDate = sumShipmentsByDate(row)
+              const remaining = remainingShipmentQuantity(row)
+              const done = classifyShipmentStatusRow(row) === 'done'
+              const stripe = index % 2 === 0 ? 'bg-white' : 'bg-slate-50/80'
+              const stickyBg = index % 2 === 0 ? 'bg-white' : 'bg-slate-50'
+
+              return (
+                <tr key={row.key} className={`${stripe} hover:bg-sky-50/60`}>
+                  <td
+                    className={`sticky left-0 z-[1] w-[6.5rem] min-w-[6.5rem] max-w-[6.5rem] truncate border-b border-r border-slate-200 px-2.5 py-1.5 font-medium text-slate-800 ${stickyBg}`}
+                    title={row.customer || undefined}
+                  >
+                    {row.customer || '—'}
+                  </td>
+                  <td
+                    className={`sticky left-[6.5rem] z-[1] w-[7.5rem] min-w-[7.5rem] max-w-[7.5rem] truncate border-b border-r border-slate-200 px-2.5 py-1.5 ${stickyBg} ${ERP_CODE_TEXT_CLASS}`}
+                    title={row.orderId}
+                  >
+                    {row.poNumber || '—'}
+                  </td>
+                  <td className={`border-b border-r border-slate-200 px-2.5 py-1.5 ${ERP_CODE_TEXT_CLASS}`}>
+                    {row.productCode || '—'}
+                  </td>
+                  <td
+                    className="max-w-[14rem] truncate border-b border-r border-slate-200 px-2.5 py-1.5 text-slate-800"
+                    title={row.productName || undefined}
+                  >
+                    {row.productName || '—'}
+                  </td>
+                  <td className="border-b border-r border-slate-200 px-2 py-1.5 text-right tabular-nums text-slate-700">
+                    {row.orderQuantity.toLocaleString('ko-KR')}
+                  </td>
+                  <td
+                    className={`border-b border-r border-slate-200 px-2 py-1.5 text-right font-semibold tabular-nums ${
+                      remaining > 0 ? 'text-amber-700' : 'text-emerald-700'
+                    }`}
+                  >
+                    {remaining.toLocaleString('ko-KR')}
+                  </td>
+                  <td
+                    className={`border-b border-r border-slate-200 px-2 py-1.5 text-right font-semibold tabular-nums ${
+                      done ? 'text-emerald-700' : 'text-slate-900'
+                    }`}
+                  >
+                    {row.shippedQuantity.toLocaleString('ko-KR')}
+                  </td>
+                  {columns.map((column) => {
+                    const qty = byDate[column.ymd] ?? 0
+                    const isToday = column.ymd === today
+                    const isWeekend = column.weekdayIndex === 0 || column.weekdayIndex === 6
+                    return (
+                      <td
+                        key={column.ymd}
+                        className={`border-b border-slate-100 px-0.5 py-1.5 text-center tabular-nums ${
+                          isToday ? 'bg-amber-50' : isWeekend ? 'bg-slate-50/90' : ''
+                        } ${qty > 0 ? 'font-semibold text-slate-900' : 'text-slate-300'}`}
+                        title={qty > 0 ? `${column.ymd} · ${qty.toLocaleString('ko-KR')}개` : column.ymd}
+                      >
+                        {qty > 0 ? qty.toLocaleString('ko-KR') : ''}
+                      </td>
+                    )
+                  })}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+function SearchMonthHits({
+  hits,
+  monthStart,
+  onSelect,
+}: {
+  hits: { monthStart: string; quantity: number }[]
+  monthStart: string
+  onSelect: (monthStart: string) => void
+}) {
+  if (!hits.length) return null
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-1.5 rounded-xl border border-sky-100 bg-sky-50/70 px-3 py-2">
+      <span className="text-xs font-semibold text-sky-800">출하월</span>
+      {hits.map((hit) => {
+        const active = hit.monthStart === monthStart
+        return (
+          <button
+            key={hit.monthStart}
+            type="button"
+            onClick={() => onSelect(hit.monthStart)}
+            className={`rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums transition ${
+              active
+                ? 'border-sky-600 bg-sky-600 text-white'
+                : 'border-sky-200 bg-white text-sky-800 hover:bg-sky-100'
+            }`}
+          >
+            {formatMonthLabel(hit.monthStart)}
+            <span className={active ? 'ml-1 text-sky-100' : 'ml-1 text-sky-600'}>
+              {hit.quantity.toLocaleString('ko-KR')}개
+            </span>
+          </button>
+        )
+      })}
     </div>
   )
 }
 
 export function ShipmentStatusWorkspace({ result }: ShipmentStatusWorkspaceProps) {
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<ShipmentStatusFilter>('open')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
-  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set())
-
-  function toggleExpanded(key: string) {
-    setExpandedKeys((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }
+  const [monthStart, setMonthStart] = useState(() => getMonthStartYmd(todayYmdSeoul()))
 
   const rows = useMemo(() => (result.ok ? result.rows : []), [result])
   const query = search.trim()
-  const dateRange = useMemo(() => ({ startDate, endDate }), [startDate, endDate])
 
   const searchedRows = useMemo(
-    () =>
-      filterShipmentStatusRowsByDate(rows, dateRange).filter((row) =>
-        matchesShipmentStatusSearch(row, query),
-      ),
-    [rows, dateRange, query],
+    () => rows.filter((row) => matchesShipmentStatusSearch(row, query)),
+    [rows, query],
   )
 
-  const filteredRows = useMemo(
-    () => searchedRows.filter((row) => matchesShipmentStatusFilter(row, statusFilter)),
-    [searchedRows, statusFilter],
+  // 검색 중에는 월과 무관하게 행을 보여 주고, 일자 칸만 선택 월 기준
+  const filteredRows = useMemo(() => {
+    if (query) return searchedRows
+    return searchedRows.filter((row) => matchesShipmentDailyMonth(row, monthStart, 'all'))
+  }, [query, searchedRows, monthStart])
+
+  const searchMonthHits = useMemo(
+    () => (query ? collectShipmentMonthHits(filteredRows) : []),
+    [query, filteredRows],
   )
 
-  const counts = useMemo(() => {
-    const result = { pending: 0, partial: 0, done: 0, orderQty: 0, shippedQty: 0 }
-    for (const row of searchedRows) {
-      result[classifyShipmentStatusRow(row)] += 1
-      result.orderQty += row.orderQuantity
-      result.shippedQty += Math.min(row.shippedQuantity, row.orderQuantity || row.shippedQuantity)
-    }
-    return result
-  }, [searchedRows])
+  // 검색 시 출하가 있는 최신 월로 이동
+  useEffect(() => {
+    if (!query) return
+    const latest = collectShipmentMonthHits(searchedRows)[0]?.monthStart
+    if (latest) setMonthStart(latest)
+  }, [query, searchedRows])
 
   if (!result.ok) {
     return (
-      <FetchErrorBanner reason={result.reason} title="출하현황을 불러오지 못했습니다" detail={result.detail} />
+      <FetchErrorBanner reason={result.reason} title="출하일보를 불러오지 못했습니다" detail={result.detail} />
     )
   }
 
-  const statusChips = [
-    {
-      value: 'open' as const,
-      label: '출하 진행중',
-      count: counts.pending + counts.partial,
-      tone: STATUS_FILTER_TONES.progress,
-    },
-    { value: 'pending' as const, label: '미출하', count: counts.pending, tone: STATUS_FILTER_TONES.waiting },
-    { value: 'partial' as const, label: '부분출하', count: counts.partial, tone: STATUS_FILTER_TONES.info },
-    { value: 'done' as const, label: '출하완료', count: counts.done, tone: STATUS_FILTER_TONES.done },
-    { value: 'all' as const, label: '전체', count: searchedRows.length },
-  ]
-
-  const overallPercent =
-    counts.orderQty > 0 ? Math.round((counts.shippedQty / counts.orderQty) * 100) : 0
-  const hasActiveFilter = Boolean(query) || hasDateRangeFilter(dateRange)
-
   return (
     <PageShell className="gap-4">
-      <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-4">
-        <KpiStatCard label="미출하" value={counts.pending} unit="건" tone="slate" />
-        <KpiStatCard label="부분출하" value={counts.partial} unit="건" tone="sky" />
-        <KpiStatCard label="출하완료" value={counts.done} unit="건" tone="emerald" />
-        <KpiStatCard
-          label="출하율 (수량)"
-          value={`${overallPercent}%`}
-          hint={`${counts.shippedQty.toLocaleString('ko-KR')} / ${counts.orderQty.toLocaleString('ko-KR')} EA`}
-          tone="amber"
-        />
-      </div>
-
       <WorkspaceHeader
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder="발주번호, 고객사, 제품명 검색…"
+        searchPlaceholder="발주번호, 고객사, 모델코드, 품목 검색…"
         accent={ERP_MODULE_ACCENT.delivery}
-        inlineFilters={
-          <DateRangeFilter
-            startDate={startDate}
-            endDate={endDate}
-            onStartDateChange={setStartDate}
-            onEndDateChange={setEndDate}
-            label={DATE_RANGE_FILTER_LABEL.due}
-          />
-        }
-        filters={<FilterChipBar options={statusChips} value={statusFilter} onChange={setStatusFilter} />}
+        inlineFilters={<MonthNav monthStart={monthStart} onChange={setMonthStart} />}
       />
+
+      {query ? (
+        <SearchMonthHits hits={searchMonthHits} monthStart={monthStart} onSelect={setMonthStart} />
+      ) : null}
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {filteredRows.length === 0 ? (
           <EmptyListState
             message={formatEmptyListMessage({
-              hasQuery: hasActiveFilter,
-              emptyLabel: '표시할 출하 내역이 없습니다',
-              actionHint: '발주서를 등록하면 출하현황이 여기에 표시됩니다',
+              hasQuery: Boolean(query),
+              emptyLabel: '표시할 출하일보 내역이 없습니다',
+              actionHint: query
+                ? '검색어를 바꿔 보세요'
+                : '발주서를 등록하거나 다른 월을 선택해 보세요',
             })}
           />
         ) : (
-          <ErpTableShell tableClassName="min-w-[900px]">
-            <ErpTableHead>
-              <tr>
-                <ErpTableTh>발주일</ErpTableTh>
-                <ErpTableTh>납기일</ErpTableTh>
-                <ErpTableTh>발주번호</ErpTableTh>
-                <ErpTableTh>고객사</ErpTableTh>
-                <ErpTableTh>제품</ErpTableTh>
-                <ErpTableTh>출하수량 (출하 / 발주)</ErpTableTh>
-              </tr>
-            </ErpTableHead>
-            <tbody>
-              {filteredRows.map((row) => {
-                const expanded = expandedKeys.has(row.key) && row.shipments.length > 0
-                return (
-                  <Fragment key={row.key}>
-                    <tr className={ERP_TABLE_ROW_CLASS}>
-                      <ErpTableTd className="tabular-nums">{row.orderDate || '—'}</ErpTableTd>
-                      <ErpTableTd>
-                        <DeliveryDueBadge
-                          deliveryDate={row.deliveryDate}
-                          done={classifyShipmentStatusRow(row) === 'done'}
-                        />
-                      </ErpTableTd>
-                      <ErpTableTd title={row.orderId}>{row.poNumber}</ErpTableTd>
-                      <ErpTableTd text="wrap">{row.customer || '—'}</ErpTableTd>
-                      <ErpTableTd text="wrap">
-                        <p className="font-medium text-slate-900">{row.productName || '—'}</p>
-                        {row.productCode ? <p className="text-xs text-slate-500">{row.productCode}</p> : null}
-                      </ErpTableTd>
-                      <ErpTableTd>
-                        <ShipmentProgressBar
-                          row={row}
-                          expanded={expanded}
-                          onToggle={() => toggleExpanded(row.key)}
-                        />
-                      </ErpTableTd>
-                    </tr>
-                    {expanded ? (
-                      <tr className="bg-slate-50/70">
-                        <td colSpan={6} className="px-4 py-2">
-                          <ShipmentRoundsDetail row={row} />
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
-                )
-              })}
-            </tbody>
-          </ErpTableShell>
+          <ShipmentDailyTable rows={filteredRows} monthStart={monthStart} />
         )}
       </div>
     </PageShell>

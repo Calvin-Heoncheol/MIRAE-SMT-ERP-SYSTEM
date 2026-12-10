@@ -139,6 +139,8 @@ export type QuoteDetailInfo = {
     ratesVersionId?: string
     /** 대당단가 반올림 단위(원). 없으면(구 견적) 1원 */
     unitPriceRoundUnit?: number
+    /** SET-UP 합계 반올림 단위(원). 없으면(구 견적) 1원 */
+    setupRoundUnit?: number
     /** 과거 견적 — 대당 비용 (원) */
     legacyCosts?: {
       smd: number
@@ -215,6 +217,8 @@ export type EstimateInput = {
   rates?: QuoteRates
   /** 대당단가 반올림 단위(원). 미설정이면 1원 */
   unitPriceRoundUnit?: number
+  /** SET-UP 합계 반올림 단위(원). 미설정이면 1원 */
+  setupRoundUnit?: number
   /**
    * 원자재·관리비 포함 여부.
    * 미설정 = 포함(구 견적 호환). false 이면 제외.

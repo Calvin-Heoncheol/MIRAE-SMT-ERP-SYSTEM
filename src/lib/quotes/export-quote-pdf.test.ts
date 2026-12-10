@@ -15,6 +15,14 @@ function summaryOf(html: string) {
   return html.slice(start, end)
 }
 
+function summaryOneTimeSupplyKrw(estimate: ReturnType<typeof buildQuotePreviewData>['estimate']) {
+  return (
+    Math.max(0, Math.round(Number(estimate.common.smtSetup) || 0)) +
+    Math.max(0, Math.round(Number(estimate.common.sampleCost) || 0)) +
+    Math.max(0, Math.round(Number(estimate.values.metalMask) || 0))
+  )
+}
+
 describe('견적서 PDF 금액', () => {
   it('국내 VAT 별도: 1페이지 단가·합계는 공급가액', () => {
     const quote = testQuote()
@@ -22,13 +30,14 @@ describe('견적서 PDF 금액', () => {
     const amounts = domesticPage1SummaryAmounts(
       estimate.values.grandTotal,
       estimate.qty,
-      estimate.values.metalMask,
+      summaryOneTimeSupplyKrw(estimate),
     )
     const summary = summaryOf(buildQuotesPdfHtml([quote]))
 
     expect(summary).toContain(formatQuoteKrw(amounts.unitKrw))
     expect(summary).toContain(formatQuoteKrw(amounts.productTotalKrw))
-    expect(summary).toContain(formatQuoteKrw(amounts.oneTimeKrw))
+    expect(summary).toContain('SET-UP')
+    expect(summary).toContain(formatQuoteKrw(estimate.values.metalMask))
     expect(summary).toContain(formatQuoteKrw(estimate.values.grandTotal))
     expect(summary).not.toContain('VAT 포함')
   })
@@ -39,7 +48,7 @@ describe('견적서 PDF 금액', () => {
     const amounts = domesticPage1SummaryAmounts(
       estimate.values.grandTotal,
       estimate.qty,
-      estimate.values.metalMask,
+      summaryOneTimeSupplyKrw(estimate),
       true,
     )
     const summary = summaryOf(buildQuotesPdfHtml([quote]))
@@ -47,8 +56,8 @@ describe('견적서 PDF 금액', () => {
     expect(amounts.totalKrw).toBe(amounts.unitKrw * estimate.qty + amounts.oneTimeKrw)
     expect(summary).toContain('단가 (VAT 포함)')
     expect(summary).toContain('최종 합계 금액 (VAT 포함)')
+    expect(summary).toContain('SET-UP')
     expect(summary).toContain(formatQuoteKrw(amounts.unitKrw))
-    expect(summary).toContain(formatQuoteKrw(amounts.oneTimeKrw))
     expect(summary).toContain(formatQuoteKrw(amounts.totalKrw))
     expect(summary).not.toContain(formatQuoteKrw(estimate.values.grandTotal))
   })
@@ -59,10 +68,11 @@ describe('견적서 PDF 금액', () => {
     const usd = exportPage1SummaryAmounts(
       estimate.values.grandTotal,
       estimate.qty,
-      estimate.values.metalMask,
+      summaryOneTimeSupplyKrw(estimate),
     )
     const summary = summaryOf(buildQuotesPdfHtml([quote], { displayCurrency: 'usd' }))
 
+    expect(summary).toContain('SET-UP')
     expect(summary).toContain(formatExportSummaryUsd(usd.unitUsd))
     expect(summary).toContain(formatExportSummaryUsd(usd.totalUsd))
   })

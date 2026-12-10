@@ -6,7 +6,12 @@ import { isMissingMaterialsTable } from '@/lib/materials/repository'
 import { mapItemRowToMaterial } from '@/lib/materials/utils'
 import { isMissingMaterialPurchaseOrdersTable } from '@/lib/materials/purchase-orders/repository'
 import type { MaterialInventoryRow, MaterialPurchaseOrderLineAggregateRecord } from './types'
-import { aggregatePendingInboundByMaterialId, mergeMaterialInventoryRows } from './utils'
+import {
+  aggregateInventoryMovements,
+  aggregatePendingInboundByMaterialId,
+  mergeMaterialInventoryRows,
+  type InventoryMovementLine,
+} from './utils'
 import { fetchOnHandByMaterialId } from './stock'
 
 export type FetchMaterialInventoryResult =
@@ -55,6 +60,76 @@ async function fetchCustomerNamesById(
   return names
 }
 
+const MOVEMENT_PAGE_SIZE = 1000
+
+async function fetchInventoryMovementLines(
+  supabase: ReturnType<typeof createSupabaseClient>,
+): Promise<{ ok: true; lines: InventoryMovementLine[] } | { ok: false; detail: string }> {
+  const lines: InventoryMovementLine[] = []
+
+  for (let from = 0; ; from += MOVEMENT_PAGE_SIZE) {
+    const to = from + MOVEMENT_PAGE_SIZE - 1
+    const { data, error } = await supabase
+      .from('material_inbound_lines')
+      .select('material_id, quantity')
+      .order('id', { ascending: true })
+      .range(from, to)
+    if (error) return { ok: false, detail: error.message }
+    const rows = data || []
+    for (const row of rows) {
+      lines.push({
+        materialId: String(row.material_id || ''),
+        quantity: Number(row.quantity) || 0,
+      })
+    }
+    if (rows.length < MOVEMENT_PAGE_SIZE) break
+  }
+
+  const outboundLines: { materialId: string; quantity: number; outboundId: string }[] = []
+  for (let from = 0; ; from += MOVEMENT_PAGE_SIZE) {
+    const to = from + MOVEMENT_PAGE_SIZE - 1
+    const { data, error } = await supabase
+      .from('material_outbound_lines')
+      .select('material_id, quantity, outbound_id')
+      .order('id', { ascending: true })
+      .range(from, to)
+    if (error) return { ok: false, detail: error.message }
+    const rows = data || []
+    for (const row of rows) {
+      outboundLines.push({
+        materialId: String(row.material_id || ''),
+        quantity: Number(row.quantity) || 0,
+        outboundId: String(row.outbound_id || '').trim(),
+      })
+    }
+    if (rows.length < MOVEMENT_PAGE_SIZE) break
+  }
+
+  const outboundTypeById = new Map<string, string>()
+  const outboundIds = [...new Set(outboundLines.map((line) => line.outboundId).filter(Boolean))]
+  for (let offset = 0; offset < outboundIds.length; offset += 100) {
+    const chunk = outboundIds.slice(offset, offset + 100)
+    const { data, error } = await supabase
+      .from('material_outbound_records')
+      .select('id, outbound_type')
+      .in('id', chunk)
+    if (error) return { ok: false, detail: error.message }
+    for (const row of data || []) {
+      outboundTypeById.set(String(row.id || '').trim(), String(row.outbound_type || ''))
+    }
+  }
+
+  for (const line of outboundLines) {
+    lines.push({
+      materialId: line.materialId,
+      quantity: line.quantity,
+      outboundType: outboundTypeById.get(line.outboundId) || 'production',
+    })
+  }
+
+  return { ok: true, lines }
+}
+
 export async function fetchMaterialInventoryStatus(): Promise<FetchMaterialInventoryResult> {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return missingEnvResult()
@@ -63,7 +138,8 @@ export async function fetchMaterialInventoryStatus(): Promise<FetchMaterialInven
   try {
     const supabase = createSupabaseClient()
 
-    const [materialsResult, linesResult, onHandResult, allocationsResult] = await Promise.all([
+    const [materialsResult, linesResult, onHandResult, allocationsResult, movementsResult] =
+      await Promise.all([
       supabase
         .from('items')
         .select('*')
@@ -75,6 +151,7 @@ export async function fetchMaterialInventoryStatus(): Promise<FetchMaterialInven
         .not('material_id', 'is', null),
       fetchOnHandByMaterialId(),
       fetchMaterialOrderAllocations(),
+      fetchInventoryMovementLines(supabase),
     ])
 
     if (materialsResult.error) {
@@ -87,6 +164,10 @@ export async function fetchMaterialInventoryStatus(): Promise<FetchMaterialInven
 
     if (!onHandResult.ok) {
       return { ok: false, reason: 'query', detail: onHandResult.detail }
+    }
+
+    if (!movementsResult.ok) {
+      return { ok: false, reason: 'query', detail: movementsResult.detail }
     }
 
     const itemRows = materialsResult.data || []
@@ -120,6 +201,7 @@ export async function fetchMaterialInventoryStatus(): Promise<FetchMaterialInven
       pendingByMaterialId,
       onHandResult.onHandByMaterialId,
       reservedByMaterialId,
+      aggregateInventoryMovements(movementsResult.lines),
     )
 
     return { ok: true, rows }

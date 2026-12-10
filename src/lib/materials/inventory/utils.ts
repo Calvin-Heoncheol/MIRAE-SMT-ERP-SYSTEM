@@ -44,11 +44,47 @@ export function aggregatePendingInboundByMaterialId(
   return { pendingByMaterialId, latestDeliveryDateByMaterialId }
 }
 
+export type InventoryMovementLine = {
+  materialId: string
+  quantity: number
+  /** 불출만. restock=잔량반납, 그 외=불출 */
+  outboundType?: string | null
+}
+
+/** 입고·불출·잔량반납을 품목별로 합산 */
+export function aggregateInventoryMovements(lines: InventoryMovementLine[]) {
+  const inboundByMaterialId = new Map<string, number>()
+  const issuedByMaterialId = new Map<string, number>()
+  const returnedByMaterialId = new Map<string, number>()
+
+  for (const line of lines) {
+    const materialId = line.materialId.trim()
+    const quantity = Math.max(0, Math.floor(Number(line.quantity) || 0))
+    if (!materialId || quantity <= 0) continue
+
+    if (line.outboundType == null) {
+      inboundByMaterialId.set(materialId, (inboundByMaterialId.get(materialId) ?? 0) + quantity)
+      continue
+    }
+
+    const target =
+      line.outboundType === 'restock' ? returnedByMaterialId : issuedByMaterialId
+    target.set(materialId, (target.get(materialId) ?? 0) + quantity)
+  }
+
+  return { inboundByMaterialId, issuedByMaterialId, returnedByMaterialId }
+}
+
 export function mergeMaterialInventoryRows(
   materials: Material[],
   pendingByMaterialId: Map<string, number>,
   onHandByMaterialId: Map<string, number>,
   reservedByMaterialId?: Map<string, number>,
+  movements?: {
+    inboundByMaterialId: Map<string, number>
+    issuedByMaterialId: Map<string, number>
+    returnedByMaterialId: Map<string, number>
+  },
 ): MaterialInventoryRow[] {
   return materials.map((material) => {
     const onHandQuantity = onHandByMaterialId.get(material.id) ?? 0
@@ -61,6 +97,10 @@ export function mergeMaterialInventoryRows(
       expectedInboundQuantity: pendingByMaterialId.get(material.id) ?? 0,
       reservedQuantity,
       availableQuantity,
+      inboundQuantity: movements?.inboundByMaterialId.get(material.id) ?? 0,
+      issuedQuantity: movements?.issuedByMaterialId.get(material.id) ?? 0,
+      returnedQuantity: movements?.returnedByMaterialId.get(material.id) ?? 0,
+      note: '',
     }
   })
 }

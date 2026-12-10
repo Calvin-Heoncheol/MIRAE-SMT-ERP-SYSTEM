@@ -8,7 +8,6 @@ import { resolveSavedQuoteAmounts } from '@/lib/quotes/saved-quote-amounts'
 import { getQuoteProductionFlags } from '@/lib/quotes/production-flags'
 import { buildItemPriceBreakdownFromQuote } from '@/lib/quotes/quote-to-item'
 import { splitAmountByProcess } from '@/lib/items/process-billing'
-import { formatInternalCodeLabel } from '@/lib/orders/utils'
 import { QUOTE_STATUS_LABELS, type QuoteListItem, type QuoteStatus } from '@/lib/quotes/types'
 import { quoteRegistrantLabel } from '@/lib/quotes/utils'
 import { ERP_CODE_TEXT_CLASS, ERP_TABLE_ROW_CLASS } from '@/lib/ui/tokens'
@@ -25,26 +24,64 @@ function quoteProductionKind(quote: QuoteListItem): '샘플' | '양산' {
   return quote.detailInfo.settings?.productionKind === '샘플' ? '샘플' : '양산'
 }
 
-/** 공정별 대당단가 — 후공정 = 후공정 단가, SMD = 나머지 (거래명세서 공정분리와 같은 기준) */
-function quoteProcessUnitPrices(quote: QuoteListItem): { smd: number | null; post: number | null } {
+/**
+ * SET-UP = 전체 셋업 비용, SMD·후공정 = 대당단가.
+ * 공급가 = (SMD + 후공정) × 수량 (SET-UP·메탈마스크 제외)
+ * SMD = (메탈마스크 제외 대당) − 후공정 − SET-UP÷수량
+ */
+function quoteProcessPrices(quote: QuoteListItem): {
+  setup: number | null
+  supply: number | null
+  smd: number | null
+  post: number | null
+} {
   const unitPrice = resolveSavedQuoteAmounts(quote).unitPrice
+  const breakdown = buildItemPriceBreakdownFromQuote(quote)
   const { hasSmd, hasPost } = getQuoteProductionFlags(quote)
+  const qty = Math.max(1, Math.floor(Number(quote.boardQty) || 0) || 1)
+  const setupTotal = Math.max(0, Math.round(Number(breakdown.setupUnitPrice) || 0))
+  const setupPerUnit = Math.round(setupTotal / qty)
+  const setup = setupTotal > 0 ? setupTotal : null
+
+  let smd: number | null = null
+  let post: number | null = null
+
   if (hasSmd && hasPost) {
     const split = splitAmountByProcess({
       qty: 1,
       unitPrice,
-      postUnitPrice: buildItemPriceBreakdownFromQuote(quote).dipUnitPrice,
+      postUnitPrice: breakdown.dipUnitPrice,
     })
-    return { smd: split.smd.unitPrice, post: split.post.unitPrice }
+    smd = Math.max(0, split.smd.unitPrice - setupPerUnit)
+    post = split.post.unitPrice
+  } else if (hasPost) {
+    post = Math.max(0, unitPrice - setupPerUnit)
+  } else if (hasSmd || unitPrice > 0) {
+    smd = Math.max(0, unitPrice - setupPerUnit)
   }
-  if (hasPost) return { smd: null, post: unitPrice }
-  return { smd: unitPrice, post: null }
+
+  const supplyUnit = (smd ?? 0) + (post ?? 0)
+  const supply = supplyUnit > 0 ? Math.round(supplyUnit * qty) : null
+
+  return { setup, supply, smd, post }
+}
+
+function quoteProductCode(quote: QuoteListItem) {
+  return String(quote.detailInfo.settings?.productCode || '').trim()
 }
 
 function UnitPriceCell({ value, quoteType }: { value: number | null; quoteType: QuoteListItem['quoteType'] }) {
   return (
     <ErpTableTd align="right" className="font-semibold tabular-nums text-slate-900">
       {value == null ? <span className="font-normal text-slate-300">—</span> : formatQuoteMoneyUnit(value, quoteType)}
+    </ErpTableTd>
+  )
+}
+
+function TotalMoneyCell({ value, quoteType }: { value: number | null; quoteType: QuoteListItem['quoteType'] }) {
+  return (
+    <ErpTableTd align="right" className="font-semibold tabular-nums text-slate-900">
+      {value == null ? <span className="font-normal text-slate-300">—</span> : formatQuoteMoneyTotal(value, quoteType)}
     </ErpTableTd>
   )
 }
@@ -72,17 +109,19 @@ export function QuoteListTable({
   }
 
   return (
-    <ErpTableShell tableClassName="min-w-[1240px]">
+    <ErpTableShell tableClassName="min-w-[1420px]">
       <ErpTableHead>
         <tr>
           <ErpTableTh>견적일</ErpTableTh>
-          <ErpTableTh>견적코드</ErpTableTh>
           <ErpTableTh align="center">구분</ErpTableTh>
           <ErpTableTh>고객사</ErpTableTh>
+          <ErpTableTh>제품코드</ErpTableTh>
           <ErpTableTh>제품명</ErpTableTh>
           <ErpTableTh align="right">SMD</ErpTableTh>
           <ErpTableTh align="right">후공정</ErpTableTh>
           <ErpTableTh align="right">수량</ErpTableTh>
+          <ErpTableTh align="right">공급가</ErpTableTh>
+          <ErpTableTh align="right">SET-UP</ErpTableTh>
           <ErpTableTh align="right">총 견적금액</ErpTableTh>
           <ErpTableTh>등록자</ErpTableTh>
           <ErpTableTh align="center">상태</ErpTableTh>
@@ -90,31 +129,35 @@ export function QuoteListTable({
       </ErpTableHead>
       <tbody>
         {quotes.map((quote) => {
-          const unitPrices = quoteProcessUnitPrices(quote)
+          const prices = quoteProcessPrices(quote)
+          const productCode = quoteProductCode(quote)
           return (
             <tr
               key={quote.quoteNumber}
               className={`${ERP_TABLE_ROW_CLASS} cursor-pointer`}
               onClick={() => onSelectQuote?.(quote)}
+              title={quote.quoteNumber}
             >
               <ErpTableTd className="text-slate-700">{quote.quoteDate || '-'}</ErpTableTd>
-              <ErpTableTd className={ERP_CODE_TEXT_CLASS} title={quote.quoteNumber}>
-                {formatInternalCodeLabel(quote.quoteNumber)}
-              </ErpTableTd>
               <ErpTableTd align="center">
                 <OrderCategoryBadge category={quoteProductionKind(quote)} />
               </ErpTableTd>
               <ErpTableTd text="wrap" className="max-w-[160px] text-slate-700">
                 {quote.customer || '-'}
               </ErpTableTd>
+              <ErpTableTd className={ERP_CODE_TEXT_CLASS}>
+                {productCode || '-'}
+              </ErpTableTd>
               <ErpTableTd text="wrap" className="max-w-[200px] text-slate-700">
                 {quote.productName || '-'}
               </ErpTableTd>
-              <UnitPriceCell value={unitPrices.smd} quoteType={quote.quoteType} />
-              <UnitPriceCell value={unitPrices.post} quoteType={quote.quoteType} />
+              <UnitPriceCell value={prices.smd} quoteType={quote.quoteType} />
+              <UnitPriceCell value={prices.post} quoteType={quote.quoteType} />
               <ErpTableTd align="right" className="tabular-nums text-slate-700">
                 {quote.boardQty.toLocaleString('ko-KR')}
               </ErpTableTd>
+              <TotalMoneyCell value={prices.supply} quoteType={quote.quoteType} />
+              <TotalMoneyCell value={prices.setup} quoteType={quote.quoteType} />
               <ErpTableTd align="right" className="font-semibold tabular-nums text-slate-900">
                 {formatQuoteMoneyTotal(resolveSavedQuoteAmounts(quote).totalAmount, quote.quoteType)}
               </ErpTableTd>

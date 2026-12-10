@@ -85,13 +85,11 @@ export function InventoryStatusWorkspace({ result }: InventoryStatusWorkspacePro
         { header: '품목코드', value: (row) => formatMaterialDisplayCode(row), width: 16 },
         { header: '품목명', value: (row) => row.materialName, width: 24 },
         { header: '규격', value: (row) => row.specification, width: 24 },
-        { header: '패키지', value: (row) => row.package, width: 12 },
-        { header: 'MPN', value: (row) => row.mpn, width: 20 },
-        { header: '구분', value: (row) => row.type, width: 10 },
-        { header: '입고예정', value: (row) => row.expectedInboundQuantity, width: 10 },
-        { header: '현재고', value: (row) => row.onHandQuantity, width: 10 },
-        { header: '예약', value: (row) => row.reservedQuantity, width: 10 },
-        { header: '가용', value: (row) => row.availableQuantity, width: 10 },
+        { header: '입고수량', value: (row) => row.inboundQuantity, width: 12 },
+        { header: '불출수량', value: (row) => row.issuedQuantity, width: 12 },
+        { header: '반납수량', value: (row) => row.returnedQuantity, width: 12 },
+        { header: '재고수량', value: (row) => row.onHandQuantity, width: 12 },
+        { header: '비고', value: (row) => row.note, width: 20 },
       ],
     })
   }

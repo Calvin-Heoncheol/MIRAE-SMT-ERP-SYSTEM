@@ -14,7 +14,7 @@ import {
   sumPostProcessLineMinutes,
 } from './post-process-lines'
 import type { PostProcessCategory, PostProcessLineForm } from './post-process-lines'
-import { normalizeUnitPriceRoundUnit } from './calculate-estimate'
+import { normalizeSetupRoundUnit, normalizeUnitPriceRoundUnit } from './calculate-estimate'
 import { getActiveQuoteRates, getPostRate, withQuoteRates, type QuoteRates } from './constants'
 
 export type QuoteFormSnapshot = {
@@ -61,6 +61,7 @@ export type QuoteFormSnapshot = {
   ratesVersionId?: string
   /** 대당단가 반올림 단위(원) */
   unitPriceRoundUnit?: number
+  setupRoundUnit?: number
 }
 
 export type QuoteRowPayload = {
@@ -227,6 +228,9 @@ function buildQuoteDetailInfoWithActiveRates(
       ...(form.ratesVersionId ? { ratesVersionId: form.ratesVersionId } : {}),
       ...(normalizeUnitPriceRoundUnit(form.unitPriceRoundUnit) > 1
         ? { unitPriceRoundUnit: normalizeUnitPriceRoundUnit(form.unitPriceRoundUnit) }
+        : {}),
+      ...(normalizeSetupRoundUnit(form.setupRoundUnit) > 1
+        ? { setupRoundUnit: normalizeSetupRoundUnit(form.setupRoundUnit) }
         : {}),
     },
   }

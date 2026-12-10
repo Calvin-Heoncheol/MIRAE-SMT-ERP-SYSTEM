@@ -8,6 +8,7 @@ import {
 } from '@/lib/quotes/constants'
 import {
   calculateEstimate,
+  NEW_QUOTE_SETUP_ROUND_UNIT,
   NEW_QUOTE_UNIT_PRICE_ROUND_UNIT,
   normalizeUnitPriceRoundUnit,
 } from '@/lib/quotes/calculate-estimate'
@@ -71,6 +72,8 @@ export type FormState = {
   metalMaskSide?: MetalMaskSide
   /** 대당단가 반올림 단위(원) */
   unitPriceRoundUnit: number
+  /** SET-UP 합계 반올림 단위(원) */
+  setupRoundUnit: number
 }
 
 const INITIAL_FORM: FormState = {
@@ -96,6 +99,7 @@ const INITIAL_FORM: FormState = {
   includeMaterialCosts: true,
   includeMetalMask: true,
   unitPriceRoundUnit: NEW_QUOTE_UNIT_PRICE_ROUND_UNIT,
+  setupRoundUnit: NEW_QUOTE_SETUP_ROUND_UNIT,
 }
 
 function inferIncludeFlags(quote: QuoteListItem): { includeSmd: boolean; includeDip: boolean } {
@@ -201,6 +205,8 @@ function buildStateFromQuote(quote: QuoteListItem) {
       includeMetalMask: quote.detailInfo.settings?.includeMetalMask !== false,
       metalMaskSide: normalizeMetalMaskSide(quote.detailInfo.settings?.metalMaskSide),
       unitPriceRoundUnit: normalizeUnitPriceRoundUnit(quote.detailInfo.settings?.unitPriceRoundUnit),
+      // 신규·수정 모두 만 단위 반올림. 목록의 구 견적 SET-UP은 저장값 유지
+      setupRoundUnit: NEW_QUOTE_SETUP_ROUND_UNIT,
     } satisfies FormState,
     smtForms,
     dipForms,
@@ -215,7 +221,14 @@ export function createInitialState(
   if (mode === 'edit' && quote) return buildStateFromQuote(quote)
   if (mode === 'create' && copyFrom) {
     const copied = buildStateFromQuote(copyFrom)
-    return { ...copied, form: { ...copied.form, unitPriceRoundUnit: NEW_QUOTE_UNIT_PRICE_ROUND_UNIT } }
+    return {
+      ...copied,
+      form: {
+        ...copied.form,
+        unitPriceRoundUnit: NEW_QUOTE_UNIT_PRICE_ROUND_UNIT,
+        setupRoundUnit: NEW_QUOTE_SETUP_ROUND_UNIT,
+      },
+    }
   }
 
   const count = Number(INITIAL_FORM.pcbBoardCount)
@@ -309,6 +322,7 @@ function computeEstimateWithActiveRates(
     includeMaterialCosts: form.includeMaterialCosts,
     rates: options.rates,
     unitPriceRoundUnit: form.unitPriceRoundUnit,
+    setupRoundUnit: form.setupRoundUnit,
   })
 }
 

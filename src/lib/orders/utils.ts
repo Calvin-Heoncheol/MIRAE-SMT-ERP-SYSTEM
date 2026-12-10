@@ -240,6 +240,13 @@ export function formatProductSummary(group: OrderListGroup) {
   return `${first} 외 ${group.items.length - 1}건`
 }
 
+export function formatProductCodeSummary(group: OrderListGroup) {
+  if (!group.items.length) return '-'
+  const first = group.items[0]?.productCode.trim() || '-'
+  if (group.items.length === 1) return first
+  return `${first} 외 ${group.items.length - 1}건`
+}
+
 export function computeLineAmount(quantity: number, unitPrice: number) {
   const qty = Math.max(0, Math.floor(Number(quantity) || 0))
   const price = Math.max(0, Math.round(Number(unitPrice) || 0))

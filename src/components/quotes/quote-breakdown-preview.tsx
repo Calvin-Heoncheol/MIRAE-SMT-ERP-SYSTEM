@@ -3,7 +3,12 @@ import {
   COMPANY_NAME_EN,
 } from '@/lib/app-config'
 import { getPostRate } from '@/lib/quotes/constants'
-import { formatQuoteMoneyByDisplay, formatQuotePreviewSummary, formatQuoteValidityText } from '@/lib/quotes/format'
+import {
+  formatQuoteMoneyByDisplay,
+  formatQuotePreviewSummary,
+  formatQuoteValidityText,
+  withDomesticVat,
+} from '@/lib/quotes/format'
 import {
   breakdownSmdGroupTitle,
   breakdownSmtPlacementSubtitle,
@@ -300,13 +305,21 @@ export function QuoteBreakdownPreview({
   const sections = result ? buildProcessBreakdownSections(breakdownRows, quoteType, result.qty || 1) : []
   const setupSection = sections.find((section) => section.key === 'setup')
   const smtSection = sections.find((section) => section.key === 'smt')
+  const setupSupplyKrw = result
+    ? Math.max(
+        0,
+        Math.round(Number(result.common.smtSetup) || 0) + Math.round(Number(result.common.sampleCost) || 0),
+      )
+    : 0
+  const metalMaskSupplyKrw = result ? Math.max(0, Math.round(Number(result.values.metalMask) || 0)) : 0
+  const oneTimeSupplyKrw = setupSupplyKrw + metalMaskSupplyKrw
   const previewSummary = result
     ? formatQuotePreviewSummary(
         result.values.grandTotal,
         result.qty || 1,
         quoteType,
         displayCurrency,
-        result.values.metalMask,
+        oneTimeSupplyKrw,
         pdfVatIncluded,
       )
     : null
@@ -317,9 +330,13 @@ export function QuoteBreakdownPreview({
           result.qty || 1,
           quoteType,
           displayCurrency,
-          result.values.metalMask,
+          oneTimeSupplyKrw,
         )
       : null
+  const formatFooterOneTime = (supplyKrw: number) =>
+    formatAmount(pdfVatIncluded ? withDomesticVat(supplyKrw) : supplyKrw, quoteType, displayCurrency)
+  const setupFormatted = setupSupplyKrw > 0 ? formatFooterOneTime(setupSupplyKrw) : null
+  const metalMaskFormatted = metalMaskSupplyKrw > 0 ? formatFooterOneTime(metalMaskSupplyKrw) : null
   const vatSuffix = pdfVatIncluded ? ' (VAT 포함)' : ''
 
   return (
@@ -409,33 +426,29 @@ export function QuoteBreakdownPreview({
               : formatAmount(0, quoteType, displayCurrency)}
           </span>
         </div>
-        {supplySummary ? (
+        {metalMaskFormatted || setupFormatted ? (
           <div className="flex items-center justify-between text-[13px]">
-            <span className="font-medium text-slate-600">대당 단가 (VAT 미포함)</span>
+            <span className="font-medium text-slate-600">
+              {isDomestic ? '제품 금액 (대당단가 × 수량)' : 'Product Amount (Unit × Qty)'}
+            </span>
             <span className="font-semibold tabular-nums text-slate-800">
-              {supplySummary.unitFormatted}
+              {previewSummary?.productTotalFormatted ?? formatAmount(0, quoteType, displayCurrency)}
             </span>
           </div>
         ) : null}
-        {previewSummary?.oneTimeFormatted ? (
-          <>
-            <div className="flex items-center justify-between text-[13px]">
-              <span className="font-medium text-slate-600">
-                {isDomestic ? '제품 금액 (대당단가 × 수량)' : 'Product Amount (Unit × Qty)'}
-              </span>
-              <span className="font-semibold tabular-nums text-slate-800">
-                {previewSummary.productTotalFormatted}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-[13px]">
-              <span className="font-medium text-slate-600">
-                {isDomestic ? '메탈마스크 (일회성)' : 'SMT Stencil (one-time)'}
-              </span>
-              <span className="font-semibold tabular-nums text-slate-800">
-                {previewSummary.oneTimeFormatted}
-              </span>
-            </div>
-          </>
+        {setupFormatted ? (
+          <div className="flex items-center justify-between text-[13px]">
+            <span className="font-medium text-slate-600">SET-UP</span>
+            <span className="font-semibold tabular-nums text-slate-800">{setupFormatted}</span>
+          </div>
+        ) : null}
+        {metalMaskFormatted ? (
+          <div className="flex items-center justify-between text-[13px]">
+            <span className="font-medium text-slate-600">
+              {isDomestic ? '메탈마스크 (일회성)' : 'SMT Stencil (one-time)'}
+            </span>
+            <span className="font-semibold tabular-nums text-slate-800">{metalMaskFormatted}</span>
+          </div>
         ) : null}
         <div className="flex items-center justify-between text-base">
           <span className="font-bold text-slate-900">

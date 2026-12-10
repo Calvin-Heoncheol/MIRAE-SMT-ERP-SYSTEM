@@ -7,6 +7,7 @@ import {
   formatInternalCodeLabel,
   formatOrderDeliverySummary,
   formatOrderMoney,
+  formatProductCodeSummary,
   formatProductSummary,
 } from '@/lib/orders/utils'
 import type { OrderListGroup } from '@/lib/orders/types'
@@ -28,22 +29,21 @@ export function OrderListTable({ orders, emptyMessage, onSelectOrder }: OrderLis
   }
 
   return (
-    <ErpTableShell tableClassName="min-w-[800px] md:min-w-[1120px]">
+    <ErpTableShell tableClassName="min-w-[800px] md:min-w-[1040px]">
       <ErpTableHead>
         <tr>
-          <ErpTableTh>발주일</ErpTableTh>
-          <ErpTableTh className="hidden sm:table-cell">납기일</ErpTableTh>
-          <ErpTableTh>발주번호</ErpTableTh>
           <ErpTableTh>고객사</ErpTableTh>
+          <ErpTableTh>발주번호</ErpTableTh>
+          <ErpTableTh className="hidden md:table-cell">제품코드</ErpTableTh>
           <ErpTableTh className="hidden md:table-cell">제품</ErpTableTh>
           <ErpTableTh align="right">수량</ErpTableTh>
           <ErpTableTh align="right" className="hidden sm:table-cell">
             발주금액
           </ErpTableTh>
+          <ErpTableTh className="hidden sm:table-cell">납기일</ErpTableTh>
           <ErpTableTh align="center" className="hidden lg:table-cell">
             구분
           </ErpTableTh>
-          <ErpTableTh className="hidden lg:table-cell">등록자</ErpTableTh>
         </tr>
       </ErpTableHead>
       <tbody>
@@ -53,9 +53,8 @@ export function OrderListTable({ orders, emptyMessage, onSelectOrder }: OrderLis
             className={`${ERP_TABLE_ROW_CLASS} cursor-pointer`}
             onClick={() => onSelectOrder?.(order)}
           >
-            <ErpTableTd className="text-slate-700">{order.orderDate || '-'}</ErpTableTd>
-            <ErpTableTd className="hidden text-slate-700 sm:table-cell">
-              {formatOrderDeliverySummary(order)}
+            <ErpTableTd text="wrap" className="max-w-[160px] text-slate-700">
+              {order.customer || '-'}
             </ErpTableTd>
             <ErpTableTd
               className={ERP_CODE_TEXT_CLASS}
@@ -65,8 +64,8 @@ export function OrderListTable({ orders, emptyMessage, onSelectOrder }: OrderLis
                 ? formatInternalCodeLabel(order.customerPoNumber)
                 : '—'}
             </ErpTableTd>
-            <ErpTableTd text="wrap" className="max-w-[160px] text-slate-700">
-              {order.customer || '-'}
+            <ErpTableTd className={`hidden md:table-cell ${ERP_CODE_TEXT_CLASS}`}>
+              {formatProductCodeSummary(order)}
             </ErpTableTd>
             <ErpTableTd text="wrap" className="hidden max-w-[200px] text-slate-700 md:table-cell">
               {formatProductSummary(order)}
@@ -80,11 +79,11 @@ export function OrderListTable({ orders, emptyMessage, onSelectOrder }: OrderLis
             >
               {formatOrderMoney(order.totalAmount, order.currency)}
             </ErpTableTd>
+            <ErpTableTd className="hidden text-slate-700 sm:table-cell">
+              {formatOrderDeliverySummary(order)}
+            </ErpTableTd>
             <ErpTableTd align="center" className="hidden lg:table-cell">
               <OrderCategoryBadge category={order.category} />
-            </ErpTableTd>
-            <ErpTableTd className="hidden text-slate-700 lg:table-cell">
-              {order.createdByName || '-'}
             </ErpTableTd>
           </tr>
         ))}

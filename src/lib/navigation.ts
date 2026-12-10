@@ -48,7 +48,7 @@ export const NAV_ITEMS: NavItem[] = [
       { label: '견적 단가 관리', href: '/quotations/rates' },
       { label: '발주서 등록', href: '/orders' },
       { label: '출하 및 거래명세서', href: '/delivery/input' },
-      { label: '출하현황', href: '/delivery/status' },
+      { label: '출하일보', href: '/delivery/status' },
     ],
   },
   {

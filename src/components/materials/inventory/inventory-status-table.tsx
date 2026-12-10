@@ -42,18 +42,12 @@ function CellText({
   return <span className={`block text-sm ${ERP_TABLE_TD_WRAP_CLASS} ${className}`}>{text}</span>
 }
 
-function quantityClass(value: number, variant: 'onHand' | 'expected' | 'reserved' | 'available') {
+function quantityClass(value: number, variant: 'onHand' | 'issued') {
   if (variant === 'onHand' && value < 0) {
     return 'font-semibold text-rose-700'
   }
-  if (variant === 'expected' && value > 0) {
-    return 'font-semibold text-amber-700'
-  }
-  if (variant === 'reserved' && value > 0) {
-    return 'font-semibold text-sky-700'
-  }
-  if (variant === 'available' && value <= 0) {
-    return 'font-semibold text-rose-700'
+  if (variant === 'issued' && value > 0) {
+    return 'font-medium text-slate-800'
   }
   return 'font-medium text-slate-900'
 }
@@ -74,7 +68,7 @@ export function InventoryStatusTable({
   return (
     <div className={ERP_TABLE_WRAP_CLASS}>
       <div className={ERP_TABLE_SCROLL_CLASS}>
-        <table className="erp-data-table w-full min-w-[1280px] table-fixed border-collapse">
+        <table className="erp-data-table w-full min-w-[1180px] table-fixed border-collapse">
           <thead className="sticky top-0 z-[1] bg-slate-50">
             <tr>
               <th className="px-3 py-2.5 text-left text-xs font-semibold text-slate-500">
@@ -89,26 +83,20 @@ export function InventoryStatusTable({
               <th className="px-3 py-2.5 text-left text-xs font-semibold text-slate-500">
                 규격
               </th>
+              <th className="px-3 py-2.5 text-right text-xs font-semibold text-slate-500">
+                입고수량
+              </th>
+              <th className="px-3 py-2.5 text-right text-xs font-semibold text-slate-500">
+                불출수량
+              </th>
+              <th className="px-3 py-2.5 text-right text-xs font-semibold text-slate-500">
+                반납수량
+              </th>
+              <th className="px-3 py-2.5 text-right text-xs font-semibold text-slate-500">
+                재고수량
+              </th>
               <th className="px-3 py-2.5 text-left text-xs font-semibold text-slate-500">
-                패키지
-              </th>
-              <th className="px-3 py-2.5 text-left text-xs font-semibold text-slate-500">
-                MPN
-              </th>
-              <th className="px-3 py-2.5 text-center text-xs font-semibold text-slate-500">
-                구분
-              </th>
-              <th className="px-3 py-2.5 text-right text-xs font-semibold text-slate-500">
-                입고예정
-              </th>
-              <th className="px-3 py-2.5 text-right text-xs font-semibold text-slate-500">
-                현재고
-              </th>
-              <th className="px-3 py-2.5 text-right text-xs font-semibold text-slate-500">
-                예약
-              </th>
-              <th className="px-3 py-2.5 text-right text-xs font-semibold text-slate-500">
-                가용
+                비고
               </th>
             </tr>
           </thead>
@@ -148,32 +136,24 @@ export function InventoryStatusTable({
                 <td className={`px-3 py-2.5 ${ERP_TABLE_TD_WRAP_CLASS}`}>
                   <CellText value={row.specification} />
                 </td>
-                <td className={`px-3 py-2.5 ${ERP_TABLE_TD_WRAP_CLASS}`}>
-                  <CellText value={row.package} />
+                <td className="px-3 py-2.5 text-right text-sm tabular-nums text-slate-900">
+                  {formatInventoryQuantity(row.inboundQuantity)}
                 </td>
-                <td className={`px-3 py-2.5 ${ERP_TABLE_TD_WRAP_CLASS}`}>
-                  <CellText value={row.mpn} className="text-slate-700" />
-                </td>
-                <td className="px-3 py-2.5 text-center text-sm text-slate-700">{cell(row.type)}</td>
                 <td
-                  className={`px-3 py-2.5 text-right text-sm tabular-nums ${quantityClass(row.expectedInboundQuantity, 'expected')}`}
+                  className={`px-3 py-2.5 text-right text-sm tabular-nums ${quantityClass(row.issuedQuantity, 'issued')}`}
                 >
-                  {formatInventoryQuantity(row.expectedInboundQuantity)}
+                  {formatInventoryQuantity(row.issuedQuantity)}
+                </td>
+                <td className="px-3 py-2.5 text-right text-sm tabular-nums text-slate-900">
+                  {formatInventoryQuantity(row.returnedQuantity)}
                 </td>
                 <td
                   className={`px-3 py-2.5 text-right text-sm tabular-nums ${quantityClass(row.onHandQuantity, 'onHand')}`}
                 >
                   {formatInventoryQuantity(row.onHandQuantity)}
                 </td>
-                <td
-                  className={`px-3 py-2.5 text-right text-sm tabular-nums ${quantityClass(row.reservedQuantity, 'reserved')}`}
-                >
-                  {formatInventoryQuantity(row.reservedQuantity)}
-                </td>
-                <td
-                  className={`px-3 py-2.5 text-right text-sm tabular-nums ${quantityClass(row.availableQuantity, 'available')}`}
-                >
-                  {formatInventoryQuantity(row.availableQuantity)}
+                <td className={`px-3 py-2.5 ${ERP_TABLE_TD_WRAP_CLASS}`}>
+                  <CellText value={row.note} />
                 </td>
               </tr>
             ))}

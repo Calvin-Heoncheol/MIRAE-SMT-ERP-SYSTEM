@@ -152,6 +152,16 @@ function buildQuoteSummaryMetaHtml(
   </div>`
 }
 
+function quoteSummarySetupSupplyKrw(
+  estimate: ReturnType<typeof buildQuotePreviewData>['estimate'],
+) {
+  return Math.max(
+    0,
+    Math.round(Number(estimate.common.smtSetup) || 0) +
+      Math.round(Number(estimate.common.sampleCost) || 0),
+  )
+}
+
 function buildQuoteSummaryTableHtml(
   quote: QuoteListItem,
   estimate: ReturnType<typeof buildQuotePreviewData>['estimate'],
@@ -160,15 +170,18 @@ function buildQuoteSummaryTableHtml(
 ) {
   const qty = estimate.qty || 1
   const includeVat = quote.quoteType === 'domestic' && quote.detailInfo.settings?.includeVat === true
+  const setupSupplyKrw = quoteSummarySetupSupplyKrw(estimate)
+  const metalMaskSupplyKrw = Math.max(0, Math.round(Number(estimate.values.metalMask) || 0))
+  const oneTimeSupplyKrw = setupSupplyKrw + metalMaskSupplyKrw
   const page1Amounts = domesticPage1SummaryAmounts(
     estimate.values.grandTotal,
     qty,
-    estimate.values.metalMask,
+    oneTimeSupplyKrw,
     includeVat,
   )
   const usdAmounts =
     getActivePdfCurrency() === 'usd'
-      ? exportPage1SummaryAmounts(estimate.values.grandTotal, qty, estimate.values.metalMask)
+      ? exportPage1SummaryAmounts(estimate.values.grandTotal, qty, oneTimeSupplyKrw)
       : null
   const unitPriceText = usdAmounts
     ? formatExportSummaryUsd(usdAmounts.unitUsd)
@@ -179,9 +192,12 @@ function buildQuoteSummaryTableHtml(
   const productTotalText = usdAmounts
     ? formatExportSummaryUsd(usdAmounts.productTotalUsd)
     : formatQuoteKrw(page1Amounts.productTotalKrw)
+  const setupText = usdAmounts
+    ? formatExportSummaryUsd(krwToUsd(setupSupplyKrw))
+    : formatQuoteKrw(includeVat ? withDomesticVat(setupSupplyKrw) : setupSupplyKrw)
   const oneTimeText = usdAmounts
-    ? formatExportSummaryUsd(usdAmounts.oneTimeUsd)
-    : formatQuoteKrw(page1Amounts.oneTimeKrw)
+    ? formatExportSummaryUsd(krwToUsd(metalMaskSupplyKrw))
+    : formatQuoteKrw(includeVat ? withDomesticVat(metalMaskSupplyKrw) : metalMaskSupplyKrw)
   const labelType = pdfLabelType(quote, language)
   const lang = pdfLang(quote, language)
   const labels = getPreviewLabels(labelType)
@@ -273,12 +289,22 @@ function buildQuoteSummaryTableHtml(
           <td>${escapeHtml(qtyText)}</td>
           <td class="summary-row-total">${displayTotalText}</td>
         </tr>`
+  const oneTimeQtyText = pdfText(lang, '1식', '1 lot', '1套')
+  const setupRowHtml =
+    setupSupplyKrw > 0
+      ? `<tr>
+          <td>${escapeHtml(pdfText(lang, 'SET-UP', 'SET-UP', 'SET-UP'))}</td>
+          <td>-</td>
+          <td>${escapeHtml(oneTimeQtyText)}</td>
+          <td class="summary-row-total">${setupText}</td>
+        </tr>`
+      : ''
   const metalMaskRowHtml =
-    page1Amounts.oneTimeKrw > 0
+    metalMaskSupplyKrw > 0
       ? `<tr>
           <td>${escapeHtml(pdfText(lang, '메탈마스크 (일회성)', 'SMT Stencil (one-time)', '钢网 (一次性)'))}</td>
           <td>-</td>
-          <td>${escapeHtml(pdfText(lang, '1식', '1 lot', '1套'))}</td>
+          <td>${escapeHtml(oneTimeQtyText)}</td>
           <td class="summary-row-total">${oneTimeText}</td>
         </tr>`
       : ''
@@ -297,6 +323,7 @@ function buildQuoteSummaryTableHtml(
       </thead>
       <tbody>
         ${mainRowsHtml}
+        ${setupRowHtml}
         ${metalMaskRowHtml}
       </tbody>
     </table>

@@ -3,7 +3,6 @@
 import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef } from 'react'
 import { QuoteNumericInput } from '@/components/quotes/quote-numeric-input'
 import { ProductCombobox } from '@/components/orders/product-combobox'
-import { parseItemVersionCode } from '@/lib/items/version-code'
 import {
   sumMaterialCostLines,
 } from '@/lib/items/material-cost-lines'
@@ -15,7 +14,7 @@ import { resolveOrderProcessType, scopeOrderLinePrices } from '@/lib/orders/proc
 import { computeLineAmount, computeOrderLineAmortizedUnitPrice, computeOrderLineMaterialCost, formatAdditionalWorkProductNameLabel, formatOrderMoney, isBillingOnlyOrderItem, orderCurrencySymbol, orderLinePerUnitPrice, resolveOrderLineSmdUnitPrice } from '@/lib/orders/utils'
 import type { OrderCurrency } from '@/lib/orders/types'
 import type { Product } from '@/lib/products/types'
-import { findProductsByCode, findProductsByName, filterProductsForCustomerStrict } from '@/lib/products/utils'
+import { filterProductsForCustomerStrict } from '@/lib/products/utils'
 import { ERP_ROW_ADD_BUTTON_CLASS } from '@/lib/ui/tokens'
 
 type OrderItemsFormProps = {
@@ -155,36 +154,6 @@ function syncLinePricing(
   }
 }
 
-function productVersionCandidates(item: OrderItemForm, products: Product[], customer: string): Product[] {
-  if (item.productId) return []
-  const code = item.productCode.trim()
-  const name = item.productName.trim()
-  if (code) {
-    const byCode = findProductsByCode(products, code, customer)
-    if (byCode.length > 1) return byCode
-  }
-  if (name) {
-    const byName = findProductsByName(products, name, customer)
-    if (byName.length > 1) return byName
-  }
-  return []
-}
-
-function productVersionLabel(item: OrderItemForm, products: Product[]) {
-  const byId = item.productId ? products.find((product) => product.id === item.productId) : null
-  if (byId?.version) return byId.version
-  const byCode = products.find(
-    (product) =>
-      product.productCode === item.productCode.trim() &&
-      (!item.productName.trim() || product.productName === item.productName.trim()),
-  )
-  if (byCode?.version) return byCode.version
-  return (
-    parseItemVersionCode(item.productId || '').version ||
-    parseItemVersionCode(item.productCode.trim()).version
-  )
-}
-
 export function OrderItemsForm({
   items,
   customer,
@@ -282,43 +251,33 @@ export function OrderItemsForm({
     onChange((current) => applyProductSelection(current, index, product, isAmbiguous))
   }
 
-  function confirmVersion(index: number, product: Product) {
-    notifyCustomerFromProduct(product)
-    onChange((current) => applyProductSelection(current, index, product, false))
-  }
-
   const inputClassName =
     'w-full min-w-0 rounded-lg border border-slate-200 px-2 py-1.5 text-sm outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100'
 
-  const columnCount = 8
+  const columnCount = 6
 
   return (
     <div className="space-y-3">
       <h3 className="text-sm font-bold text-slate-900">제품</h3>
       <p className="text-xs text-slate-500">
-        고객 발주와 1:1로 입력하세요. 고객이 SMD·후공정 코드를 나눴으면 행도 두 줄로 넣고, 품목등록의
-        보드 묶음 키·작업번호 접두로 같은 보드임을 맞춥니다. 품목을 고르면 표준단가가 들어가며 단가는
-        수정할 수 있습니다.
+        고객 발주와 1:1로 입력하세요. 고객이 SMD·후공정 코드를 나눴으면 행도 두 줄로 넣으세요.
+        품목을 고르면 표준단가가 들어가며 단가는 수정할 수 있습니다.
       </p>
 
       <div className="max-h-[min(28rem,50dvh)] overflow-auto rounded-lg border border-slate-200">
-        <table className="erp-data-table erp-data-table--compact min-w-[880px] w-full border-collapse text-sm">
+        <table className="erp-data-table erp-data-table--compact min-w-[640px] w-full border-collapse text-sm">
           <colgroup>
+            <col className="w-[22%]" />
+            <col className="w-[32%]" />
             <col className="w-[14%]" />
-            <col className="w-[14%]" />
-            <col className="w-[24%]" />
-            <col className="w-[8%]" />
-            <col className="w-[10%]" />
-            <col className="w-[14%]" />
-            <col className="w-[14%]" />
+            <col className="w-[16%]" />
+            <col className="w-[16%]" />
             <col className="w-8" />
           </colgroup>
           <thead className="sticky top-0 z-[1] bg-slate-50">
             <tr>
-              <th className="px-2 py-2 text-left text-xs font-semibold text-slate-600">작업번호</th>
               <th className="px-2 py-2 text-left text-xs font-semibold text-slate-600">제품코드</th>
               <th className="px-2 py-2 text-left text-xs font-semibold text-slate-600">제품명</th>
-              <th className="px-2 py-2 text-center text-xs font-semibold text-slate-600">버전</th>
               <th className="px-2 py-2 text-right text-xs font-semibold text-slate-600">수량</th>
               <th className="px-2 py-2 text-right text-xs font-semibold text-slate-600">
                 단가 ({moneySymbol})
@@ -333,8 +292,6 @@ export function OrderItemsForm({
             {items.map((item, index) => {
               const amount = lineAmount(item)
               const unitPrice = Math.max(0, Math.round(Number(item.unitPrice) || 0))
-              const version = productVersionLabel(item, products)
-              const versionCandidates = productVersionCandidates(item, searchableProducts, lockedCustomer)
               const isAdhoc = Boolean(item.isAdhoc)
               const isCompanion = isCompanionRow(item)
               const companionParent = isCompanion
@@ -355,20 +312,6 @@ export function OrderItemsForm({
                   key={item.rowKey}
                   className={['border-t border-slate-100', isAdhoc ? 'bg-amber-50/40' : ''].join(' ')}
                 >
-                  <td className="px-2 py-2 align-top">
-                    {isAdhoc ? (
-                      <span className="text-xs text-slate-300">—</span>
-                    ) : (
-                      <input
-                        value={item.workNumber || ''}
-                        onChange={(event) => patchItem(index, { workNumber: event.target.value })}
-                        placeholder="같은 보드면 접두 맞춤"
-                        className={`${inputClassName} font-mono text-xs font-semibold text-slate-700`}
-                        aria-label={`${index + 1}행 작업번호`}
-                        title="같은 보드 SMD·후공정 행은 작업번호 접두를 같게 두세요 (예: JOB-01 / JOB-02)"
-                      />
-                    )}
-                  </td>
                   <td className="px-2 py-2 align-top">
                     {isCompanion ? (
                       <input
@@ -447,39 +390,6 @@ export function OrderItemsForm({
                       onProductSelect={(product) => selectProduct(index, product)}
                       onVersionResolved={() => focusQuantity(index)}
                     />
-                    )}
-                  </td>
-                  <td className="px-2 py-2 align-top text-center">
-                    {versionCandidates.length > 1 ? (
-                      <select
-                        aria-label={`${index + 1}행 버전 선택`}
-                        defaultValue=""
-                        onChange={(e) => {
-                          const chosen = versionCandidates.find((p) => p.id === e.target.value)
-                          if (chosen) {
-                            confirmVersion(index, chosen)
-                            focusQuantity(index)
-                          }
-                        }}
-                        className="w-full rounded-lg border border-amber-300 bg-amber-50 px-1.5 py-1.5 text-xs font-semibold text-amber-900 outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
-                      >
-                        <option value="" disabled>
-                          선택
-                        </option>
-                        {versionCandidates.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.version?.trim() || '버전 없음'}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <div className="flex h-[34px] items-center justify-center">
-                        {version ? (
-                          <span className="text-xs font-semibold text-sky-700">{version}</span>
-                        ) : (
-                          <span className="text-xs text-slate-300">—</span>
-                        )}
-                      </div>
                     )}
                   </td>
                   <td className="px-2 py-2 align-top">

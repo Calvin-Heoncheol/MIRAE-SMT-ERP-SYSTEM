@@ -7,6 +7,14 @@ export type MaterialInventoryRow = Material & {
   reservedQuantity: number
   /** 미예약 가용 = max(0, onHand - safety(소모품) - reserved) */
   availableQuantity: number
+  /** 입고 전표 수량 합 */
+  inboundQuantity: number
+  /** 생산·폐기·조정 불출 합 (잔량반납 제외) */
+  issuedQuantity: number
+  /** 잔량반납 합 */
+  returnedQuantity: number
+  /** 표시용 비고. 품목 마스터에 비고가 없으면 빈 문자열 */
+  note: string
 }
 
 export type MaterialPurchaseOrderLineAggregateRecord = {

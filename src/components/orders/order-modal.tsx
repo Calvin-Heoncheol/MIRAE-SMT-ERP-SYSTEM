@@ -450,7 +450,9 @@ function OrderModalContent({
           />
         </label>
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div
+        className={`grid grid-cols-1 gap-4 ${mode === 'edit' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}
+      >
         <label className="block text-sm">
           <span className={ERP_FIELD_LABEL_CLASS}>발주일</span>
           <input
@@ -469,6 +471,17 @@ function OrderModalContent({
             className={ERP_FIELD_INPUT_CLASS}
           />
         </label>
+        {mode === 'edit' ? (
+          <label className="block text-sm">
+            <span className={ERP_FIELD_LABEL_CLASS}>등록자</span>
+            <input
+              value={order?.createdByName || '-'}
+              readOnly
+              className={`${ERP_FIELD_INPUT_CLASS} bg-slate-50 text-slate-700`}
+              aria-label="등록자"
+            />
+          </label>
+        ) : null}
       </div>
       </div>
 

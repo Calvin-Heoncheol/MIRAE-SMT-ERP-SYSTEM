@@ -31,7 +31,7 @@ import { diffQuoteRates } from '@/lib/quotes/rate-fields'
 import type { CurrentQuoteRates } from '@/lib/quotes/rate-repository'
 import { buildQuoteRowPayload } from '@/lib/quotes/build-quote-payload'
 import type { QuoteRowPayload } from '@/lib/quotes/build-quote-payload'
-import { formatQuoteMoneyByDisplay, formatQuotePreviewSummary } from '@/lib/quotes/format'
+import { formatQuoteMoneyByDisplay } from '@/lib/quotes/format'
 import {
   defaultDipBoardForm,
   defaultSmtBoardForm,
@@ -165,6 +165,7 @@ function QuoteModalContent({
   const [saveError, setSaveError] = useState<string | null>(null)
   const [displayCurrency, setDisplayCurrency] = useState<QuoteDisplayCurrency>('krw')
   const [openSections, setOpenSections] = useState({
+    setup: true,
     smt: true,
     dip: mode !== 'edit',
     material: mode !== 'edit',
@@ -495,9 +496,10 @@ function QuoteModalContent({
     packingLines: form.packingLines,
   }
   const sectionNumbers = {
-    smt: 1,
-    dip: 2,
-    material: 3,
+    setup: 1,
+    smt: 2,
+    dip: 3,
+    material: 4,
   }
 
   const qty = result?.qty || Number(form.boardQty) || 1
@@ -520,18 +522,6 @@ function QuoteModalContent({
     form.productionKind,
   )
   const boardCount = Number(clampPcbCount(form.pcbBoardCount))
-
-  const liveSummary = result
-    ? formatQuotePreviewSummary(
-        result.values.grandTotal,
-        result.qty || 1,
-        quoteType,
-        displayCurrency,
-        result.values.metalMask,
-        form.includeVat,
-      )
-    : null
-  const liveVatSuffix = isDomestic && form.includeVat ? ' (VAT 포함)' : ''
 
   function formatAmount(krw: number) {
     return formatQuoteMoneyByDisplay(krw, quoteType, displayCurrency)
@@ -732,18 +722,18 @@ function QuoteModalContent({
               <section className="mb-3 overflow-hidden rounded-xl border border-slate-200">
                 <button
                   type="button"
-                  onClick={() => toggleSection('smt')}
+                  onClick={() => toggleSection('setup')}
                   className="flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-slate-50"
                 >
                   <h3 className="min-w-0 flex-1 text-sm font-bold text-slate-900">
-                    {sectionNumbers.smt}. SMD
+                    {sectionNumbers.setup}. SET-UP
                   </h3>
                   <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-800">
-                    {formatAmount(orderLevelTotal + smdSectionTotal)}
+                    {formatAmount(orderLevelTotal)}
                   </span>
-                  <span className="shrink-0 text-slate-400">{openSections.smt ? '▴' : '▾'}</span>
+                  <span className="shrink-0 text-slate-400">{openSections.setup ? '▴' : '▾'}</span>
                 </button>
-                {openSections.smt ? (
+                {openSections.setup ? (
                   <div className="space-y-4 border-t border-slate-100 px-3.5 py-3">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-xs font-medium text-slate-500">
@@ -789,7 +779,26 @@ function QuoteModalContent({
                       onMetalMaskSideChange={(side) => updateForm('metalMaskSide', side)}
                       formatAmount={formatAmount}
                     />
+                  </div>
+                ) : null}
+              </section>
 
+              <section className="mb-3 overflow-hidden rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('smt')}
+                  className="flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-slate-50"
+                >
+                  <h3 className="min-w-0 flex-1 text-sm font-bold text-slate-900">
+                    {sectionNumbers.smt}. SMD 실장
+                  </h3>
+                  <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-800">
+                    {formatAmount(smdSectionTotal)}
+                  </span>
+                  <span className="shrink-0 text-slate-400">{openSections.smt ? '▴' : '▾'}</span>
+                </button>
+                {openSections.smt ? (
+                  <div className="space-y-4 border-t border-slate-100 px-3.5 py-3">
                     <div className="overflow-hidden rounded-lg border border-slate-200">
                       <div className="flex items-center gap-3 bg-slate-50 px-3 py-2.5">
                         <h4 className="min-w-0 flex-1 text-xs font-bold tracking-wide text-slate-700">
@@ -939,29 +948,6 @@ function QuoteModalContent({
             </div>
 
             <div className="shrink-0 border-t border-slate-200 bg-slate-50/80 px-4 py-3">
-              <div className="mb-2 flex items-end justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-slate-500">
-                    대당 단가{liveVatSuffix}
-                  </p>
-                  <p className="truncate text-sm font-semibold text-slate-900">
-                    {liveSummary?.unitFormatted ?? '-'}
-                  </p>
-                  {liveSummary?.oneTimeFormatted ? (
-                    <p className="truncate text-[11px] text-slate-500">
-                      + 메탈마스크 {liveSummary.oneTimeFormatted} (일회성)
-                    </p>
-                  ) : null}
-                </div>
-                <div className="min-w-0 text-right">
-                  <p className="text-[11px] font-medium text-slate-500">
-                    최종 합계{liveVatSuffix}
-                  </p>
-                  <p className="truncate text-base font-bold text-slate-900">
-                    {liveSummary?.totalFormatted ?? '-'}
-                  </p>
-                </div>
-              </div>
               <div className="flex items-center justify-between gap-2">
                 {mode === 'edit' && canDelete ? (
                   <ErpButton

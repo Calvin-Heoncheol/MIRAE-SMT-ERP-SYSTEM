@@ -1,6 +1,12 @@
 import type { OrderAssemblyGroup } from '@/lib/assembly/types'
 import type { OrderListGroup } from '@/lib/orders/types'
-import { displayOrderPoNumber, isBillingOnlyOrderItem } from '@/lib/orders/utils'
+import { addDaysYmd, displayOrderPoNumber, isBillingOnlyOrderItem } from '@/lib/orders/utils'
+import {
+  addMonthsYmd,
+  getMonthStartYmd,
+  MONTH_WEEKDAY_LABELS,
+} from '@/lib/production-plan/calendar'
+import { parseYmdToLocalDate } from '@/lib/smt/plan/utils'
 import { matchesDateRange, type DateRangeFilterValue } from '@/lib/ui/date-range'
 
 /** 출하 1건 (차수) */
@@ -142,4 +148,117 @@ export function matchesShipmentStatusSearch(row: ShipmentStatusRow, query: strin
 
 export function filterShipmentStatusRowsByDate(rows: ShipmentStatusRow[], range: DateRangeFilterValue) {
   return rows.filter((row) => matchesDateRange(row.deliveryDate, range))
+}
+
+export type ShipmentDailyColumn = {
+  ymd: string
+  day: number
+  weekdayIndex: number
+  weekdayLabel: string
+}
+
+/** 선택한 월의 일자 열 (01일~말일) */
+export function getShipmentDailyColumns(monthStartYmd: string): ShipmentDailyColumn[] {
+  const start = getMonthStartYmd(monthStartYmd)
+  const columns: ShipmentDailyColumn[] = []
+  let ymd = start
+  const monthKey = start.slice(0, 7)
+
+  while (ymd.startsWith(monthKey)) {
+    const date = parseYmdToLocalDate(ymd)
+    const weekdayIndex = Number.isNaN(date.getTime()) ? 0 : date.getDay()
+    columns.push({
+      ymd,
+      day: Number.isNaN(date.getTime()) ? Number(ymd.slice(8, 10)) : date.getDate(),
+      weekdayIndex,
+      weekdayLabel: MONTH_WEEKDAY_LABELS[weekdayIndex] ?? '',
+    })
+    ymd = addDaysYmd(ymd, 1)
+  }
+
+  return columns
+}
+
+export function getShipmentMonthRange(monthStartYmd: string) {
+  const start = getMonthStartYmd(monthStartYmd)
+  const next = addMonthsYmd(start, 1)
+  const end = addDaysYmd(next, -1)
+  return { start, end }
+}
+
+export function remainingShipmentQuantity(row: ShipmentStatusRow) {
+  return Math.max(0, row.orderQuantity - row.shippedQuantity)
+}
+
+/** 일자별 출하 수량 합계 */
+export function sumShipmentsByDate(row: ShipmentStatusRow) {
+  const byDate: Record<string, number> = {}
+  for (const shipment of row.shipments) {
+    const date = String(shipment.recordDate || '').slice(0, 10)
+    if (!date) continue
+    byDate[date] = (byDate[date] ?? 0) + shipment.quantity
+  }
+  return byDate
+}
+
+/** 상태 필터만 (월 조건 없음) — 검색 시 사용 */
+export function matchesShipmentStatusBucket(row: ShipmentStatusRow, filter: ShipmentStatusFilter) {
+  if (filter === 'all') return true
+  const bucket = classifyShipmentStatusRow(row)
+  if (filter === 'open') return bucket !== 'done'
+  return bucket === filter
+}
+
+/**
+ * 출하일보 월 표시 규칙
+ * - 진행중/미출하/부분출하: 잔여가 있는 발주 (해당 월 출하 없어도 표시)
+ * - 출하완료: 해당 월에 출하 기록이 있는 완료 건만
+ * - 전체: 진행중 + 해당 월 출하가 있는 완료 건
+ */
+export function matchesShipmentDailyMonth(
+  row: ShipmentStatusRow,
+  monthStartYmd: string,
+  filter: ShipmentStatusFilter,
+) {
+  const { start, end } = getShipmentMonthRange(monthStartYmd)
+  const hasMonthShip = row.shipments.some((shipment) => {
+    const date = String(shipment.recordDate || '').slice(0, 10)
+    return date >= start && date <= end
+  })
+  const bucket = classifyShipmentStatusRow(row)
+
+  if (filter === 'pending') return bucket === 'pending'
+  if (filter === 'partial') return bucket === 'partial'
+  if (filter === 'done') return bucket === 'done' && hasMonthShip
+  if (filter === 'open') return bucket !== 'done'
+  return bucket !== 'done' || hasMonthShip
+}
+
+export type ShipmentMonthHit = {
+  monthStart: string
+  quantity: number
+}
+
+/** 검색 결과 행들의 출하월·해당 월 수량 (최신월 우선) */
+export function collectShipmentMonthHits(rows: ShipmentStatusRow[]): ShipmentMonthHit[] {
+  const byMonth = new Map<string, number>()
+  for (const row of rows) {
+    for (const shipment of row.shipments) {
+      const date = String(shipment.recordDate || '').slice(0, 10)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue
+      const monthStart = getMonthStartYmd(date)
+      byMonth.set(monthStart, (byMonth.get(monthStart) ?? 0) + shipment.quantity)
+    }
+  }
+  return [...byMonth.entries()]
+    .map(([monthStart, quantity]) => ({ monthStart, quantity }))
+    .sort((a, b) => b.monthStart.localeCompare(a.monthStart))
+}
+
+export function rowHasShipmentInMonth(row: ShipmentStatusRow, monthStartYmd: string) {
+  const { start, end } = getShipmentMonthRange(monthStartYmd)
+  return row.shipments.some((shipment) => {
+    const date = String(shipment.recordDate || '').slice(0, 10)
+    return date >= start && date <= end
+  })
 }

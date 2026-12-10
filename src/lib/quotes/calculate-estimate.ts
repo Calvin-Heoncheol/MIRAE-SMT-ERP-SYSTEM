@@ -358,9 +358,25 @@ function formatSeoulDate(date = new Date()) {
 /** 신규·복사 견적의 대당단가 반올림 단위(원). 저장된 견적은 저장 당시 단위 유지 */
 export const NEW_QUOTE_UNIT_PRICE_ROUND_UNIT = 10
 
+/** 신규·수정 견적의 SET-UP 합계 반올림 단위(원). 구 견적(미저장)은 1원 */
+export const NEW_QUOTE_SETUP_ROUND_UNIT = 10_000
+
 export function normalizeUnitPriceRoundUnit(value: unknown) {
   const unit = Math.floor(Number(value) || 0)
   return unit > 1 ? unit : 1
+}
+
+export function normalizeSetupRoundUnit(value: unknown) {
+  const unit = Math.floor(Number(value) || 0)
+  return unit > 1 ? unit : 1
+}
+
+/** SET-UP 합계를 지정 단위로 반올림 (예: 1,229,240 → 1,230,000) */
+export function roundSetupAmount(amount: number, roundUnit: unknown) {
+  const unit = normalizeSetupRoundUnit(roundUnit)
+  const raw = Math.max(0, Math.round(Number(amount) || 0))
+  if (unit <= 1) return raw
+  return Math.round(raw / unit) * unit
 }
 
 export function calculateEstimate(data: EstimateInput): EstimateResult {
@@ -378,9 +394,20 @@ function calculateEstimateWithActiveRates(data: EstimateInput): EstimateResult {
   const pcbBoards = normalizeSmtPcbBoards(data)
   const smtAgg = aggregateSmtFromPcbBoards(pcbBoards, quoteType, qty || 1)
   const smtUnit = smtAgg.smtLaborUnit
-  const smtSetupAmount = smtAgg.smtSetupAmount
+  const setupRoundUnit = normalizeSetupRoundUnit(data.setupRoundUnit)
+  const smtSetupAmountRaw = smtAgg.smtSetupAmount
+  const smtSetupAmount = roundSetupAmount(smtSetupAmountRaw, setupRoundUnit)
   const setupPartCount = smtAgg.setupPartCount
   const smtInspectionPerUnit = smtAgg.smtInspectionPerUnit
+  const pcbBoardDetails =
+    smtSetupAmount === smtSetupAmountRaw || smtAgg.boardDetails.length === 0
+      ? smtAgg.boardDetails
+      : (() => {
+          const details = smtAgg.boardDetails.map((board) => ({ ...board }))
+          const last = details[details.length - 1]!
+          last.setupAmount = Math.max(0, last.setupAmount + (smtSetupAmount - smtSetupAmountRaw))
+          return details
+        })()
 
   const dipBoards = normalizeDipPcbBoards(data)
   const dipAgg = aggregateDipFromPcbBoards(dipBoards, quoteType)
@@ -461,7 +488,7 @@ function calculateEstimateWithActiveRates(data: EstimateInput): EstimateResult {
       smtLaborMinApplied: smtAgg.smtLaborMinApplied,
       smtLaborMinAdjustment: smtAgg.smtLaborMinAdjustment,
       pcbBoardCount: Number(data.pcbBoardCount) || pcbBoards.length,
-      pcbBoardDetails: smtAgg.boardDetails,
+      pcbBoardDetails,
       dipBoardDetails: dipAgg.boardDetails,
       subMaterial: metalMaskTotal,
       sampleCost: sampleCostTotal,
